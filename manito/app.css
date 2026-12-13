@@ -238,3 +238,124 @@ details.card summary::-webkit-details-marker{display:none}
 
 .toast{position:fixed;left:50%;bottom:calc(86px + var(--safe-b));transform:translate(-50%,12px);background:#1d2238;color:var(--ink);border:1px solid var(--line);padding:12px 18px;border-radius:12px;opacity:0;transition:.22s;pointer-events:none;font-size:14.5px;max-width:90vw;z-index:50;text-align:center;box-shadow:0 10px 30px rgba(8,12,24,.25)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ===================================================================
+   질감 고도화: 깎아낸 금속 테두리 · 비스듬히 자른 모서리 · 입자감 · 보석 엠블럼
+   (게임 티어 엠블럼 같은 금속 재질을 새로 만든 것 — 특정 회사의 그림은 쓰지 않음)
+   =================================================================== */
+:root{
+  --metal:linear-gradient(180deg,#f3e7c9 0%,#d6b56f 16%,#8a6630 48%,#c9a050 76%,#f1e2bb 100%);
+  --metal-edge:linear-gradient(155deg,#e9d39a 0%,#8a6630 30%,#4a3517 52%,#a57f3e 74%,#f0dca6 100%);
+  --panel:linear-gradient(180deg,#121a2b 0%,#0a1020 100%);
+  --magic:#2fd4c4;
+  --cut:10px;
+  --grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 .93  0 0 0 0 .8  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+/* 화면 전체에 아주 고운 입자 */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:60;background-image:var(--grain);opacity:.55;mix-blend-mode:overlay}
+
+/* 금속 글씨: 제목 */
+.top h1,.card h2,.sheet h2,.auth-card h2,.auth-art h1,.count,.chat-title b{
+  background:var(--metal);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 0 rgba(0,0,0,.6)) drop-shadow(0 0 14px rgba(214,181,111,.12))}
+.auth-art h1{letter-spacing:.06em}
+
+/* 비스듬히 자른 금속 틀 (카드·버튼 공통) */
+.card:not(.slip),.rooms,.btn,.warn,.who-slip,.radio label,.seg{
+  position:relative;isolation:isolate;border:0!important;border-radius:0!important;
+  clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)),0 var(--cut));
+  background:var(--metal-edge)!important;box-shadow:none!important}
+.card:not(.slip)::before,.rooms::before,.btn::before,.warn::before,.who-slip::before,.radio label::before,.seg::before{
+  content:"";position:absolute;inset:1px;z-index:-1;pointer-events:none;
+  clip-path:polygon(calc(var(--cut) - .5px) 0,calc(100% - var(--cut) + .5px) 0,100% calc(var(--cut) - .5px),100% calc(100% - var(--cut) + .5px),calc(100% - var(--cut) + .5px) 100%,calc(var(--cut) - .5px) 100%,0 calc(100% - var(--cut) + .5px),0 calc(var(--cut) - .5px));
+  background:var(--grain),radial-gradient(ellipse at 50% -20%,rgba(214,181,111,.10),transparent 60%),var(--panel)}
+/* 카드 안쪽의 두 번째 가는 금선과 위쪽 가운데 마름모 장식 */
+.card:not(.slip)::after,.rooms::after{content:"";position:absolute;inset:5px;z-index:-1;pointer-events:none;border:1px solid rgba(214,181,111,.14);
+  clip-path:polygon(calc(var(--cut) - 3px) 0,calc(100% - var(--cut) + 3px) 0,100% calc(var(--cut) - 3px),100% calc(100% - var(--cut) + 3px),calc(100% - var(--cut) + 3px) 100%,calc(var(--cut) - 3px) 100%,0 calc(100% - var(--cut) + 3px),0 calc(var(--cut) - 3px))}
+.card:not(.slip){padding:24px 22px}
+.card h2::before{content:"";display:inline-block;width:7px;height:7px;margin:0 9px 2px 0;transform:rotate(45deg);background:var(--metal);box-shadow:0 0 8px rgba(214,181,111,.4);vertical-align:middle}
+details.card summary{color:#e6cf97}
+
+/* 버튼: 금속 테두리 + 안쪽 판 */
+.btn{--cut:9px;min-height:52px;color:#f0e2bb;font-weight:700;letter-spacing:.02em;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.btn::before{background:var(--grain),linear-gradient(180deg,#1e2a3f 0%,#0d1526 100%)}
+.btn:hover::before{background:var(--grain),linear-gradient(180deg,#26344d 0%,#111a2e 100%)}
+/* 주 버튼: 두드려 편 금판 */
+.btn:not(.ghost):not(.soft){color:#1d1407;text-shadow:0 1px 0 rgba(255,240,200,.45)}
+.btn:not(.ghost):not(.soft)::before{background:var(--grain),linear-gradient(180deg,#f6e7bf 0%,#dcbc72 22%,#b48a43 55%,#9a7232 80%,#cfae66 100%)}
+.btn:not(.ghost):not(.soft):active::before{filter:brightness(.92)}
+.btn.soft{color:#e9d39a}
+.btn.ghost{color:#d9c7a0}
+.btn[disabled]{opacity:.45}
+.slip .btn:not(.ghost):not(.soft){color:#f3e2b8;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.slip .btn:not(.ghost):not(.soft)::before{background:var(--grain),linear-gradient(180deg,#3d2c18,#1e140a)}
+.slip .btn.ghost{color:#3a2a19;text-shadow:none}
+.slip .btn.ghost::before{background:var(--grain),linear-gradient(180deg,#f3e6c8,#e2cfa6)}
+.link{color:#a99f8e}
+
+/* 입력칸: 안으로 파인 금속 홈 */
+.input,textarea.input,select.input{background:linear-gradient(180deg,#070b16,#0c1222);border:1px solid #3d2e14;border-radius:0;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.6),inset 0 0 0 1px rgba(214,181,111,.06)}
+.input:focus{border-color:#a57f3e;box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 0 0 1px rgba(47,212,196,.35),0 0 18px rgba(47,212,196,.15)}
+
+/* 주인공 쪽지: 양피지 + 금속 액자 */
+.slip{border-radius:2px;
+  box-shadow:0 0 0 1px #4a3517,0 0 0 3px #0b101c,0 0 0 4px #c9a050,0 0 0 5px #4a3517,0 22px 44px rgba(0,0,0,.6),0 0 70px rgba(255,190,90,.08)!important;
+  background:var(--grain),radial-gradient(ellipse at 20% 0%,rgba(255,255,255,.55),transparent 55%),radial-gradient(ellipse at 100% 100%,rgba(120,80,30,.25),transparent 60%),linear-gradient(180deg,#f3e7cb,#e3cfa4)}
+.slip::after{border-radius:0;border-color:rgba(120,85,35,.35);inset:9px}
+/* 엠블럼: 금속 마름모 틀 + 보석 + 별 */
+.seal{position:relative;width:86px;height:86px;margin:12px auto 0;border-radius:0;box-shadow:none;display:grid;place-items:center;
+  background:conic-gradient(from 45deg,#f3e7c9,#8a6630,#e2c47f,#4a3517,#f3e7c9,#8a6630,#e2c47f,#4a3517,#f3e7c9);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.seal::before{content:"";position:absolute;inset:15px;border-radius:50%;
+  background:radial-gradient(circle at 38% 30%,#ef7287 0%,#a72a40 40%,#5a0f1e 74%,#2c0710 100%);
+  box-shadow:0 0 0 2px #2a1d0b,0 0 0 4px #e2c47f,0 0 0 5px #4a3517,inset 0 -4px 8px rgba(0,0,0,.45)}
+.seal::after{content:"";position:absolute;inset:20px;border-radius:50%;background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.6),transparent 40%);pointer-events:none}
+.seal svg{position:relative;z-index:1;width:22px;height:22px;fill:#f6dea6;stroke:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.6))}
+
+/* 대화 목록: 육각 엠블럼 아바타 */
+.ava{border-radius:0;clip-path:polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%);width:52px;height:48px;
+  background:var(--metal-edge)!important;position:relative;isolation:isolate}
+.ava::before{content:"";position:absolute;inset:2px;z-index:-1;clip-path:polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%);background:var(--grain),linear-gradient(180deg,#1d2840,#0b1121)}
+.ava.g{color:#cbbef0}.ava.o{color:#f0dca6}.ava.i{color:#f2a3b0}
+.room+.room{border-top:1px solid rgba(214,181,111,.14)}
+.badge{background:radial-gradient(circle at 35% 30%,#e86478,#9c2a3c 60%,#5a0f1e);box-shadow:0 0 0 1.5px #d6b56f,0 0 10px rgba(232,100,120,.35)}
+.dot{background:#e86478;box-shadow:0 0 0 1.5px #d6b56f,0 0 8px rgba(232,100,120,.5)}
+.chip{border-radius:0;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,6px 100%,0 50%);box-shadow:none;background:rgba(214,181,111,.08);color:#a99f8e;padding:0 14px}
+.chip.hot{background:var(--metal);color:#1d1407;text-shadow:0 1px 0 rgba(255,240,200,.4)}
+
+/* 하단 탭과 머리: 금속 선 */
+.tabs{border-top:0;box-shadow:0 -1px 0 #4a3517,0 -2px 0 rgba(214,181,111,.25)}
+.tabs button.on svg{filter:drop-shadow(0 0 6px rgba(214,181,111,.55))}
+.tabs button.on::after{content:"";position:absolute;top:3px;left:50%;width:6px;height:6px;margin-left:-3px;transform:rotate(45deg);background:var(--metal)}
+
+/* 대화방 */
+.chat-head{border-bottom:0;box-shadow:0 1px 0 #3d2e14,0 2px 0 rgba(214,181,111,.18)}
+.bub{border-radius:4px 14px 14px 14px;background:linear-gradient(180deg,#1c2439,#141b2e);border:1px solid rgba(214,181,111,.18)}
+.msg.me .bub{border-radius:14px 4px 14px 14px;background:linear-gradient(180deg,#8a2c40,#5a1a29);border:1px solid rgba(230,190,120,.35);box-shadow:inset 0 1px 0 rgba(255,200,170,.18)}
+.msg .mini{border-radius:0;clip-path:polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%)}
+.chat-bar{background:linear-gradient(180deg,#121a2b,#0b1120);border-top:0;box-shadow:0 -1px 0 #3d2e14,0 -2px 0 rgba(214,181,111,.18)}
+.chat-bar textarea{border-radius:0;background:linear-gradient(180deg,#070b16,#0c1222);box-shadow:inset 0 2px 6px rgba(0,0,0,.6),inset 0 0 0 1px rgba(214,181,111,.12)}
+.send{border-radius:0;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);width:48px;height:48px;background:var(--metal);color:#1d1407}
+.send svg{width:18px;height:18px;stroke-width:2.2}
+
+/* 편지 봉투: 금속 액자 */
+.lt{border:0;border-radius:2px;box-shadow:0 0 0 1px #4a3517,0 0 0 2px #c9a050,0 10px 24px rgba(0,0,0,.5)}
+.lt::after{width:24px;height:24px;margin:-12px 0 0 -12px;background:radial-gradient(circle at 35% 30%,#f6e3ac,#c9a050 45%,#6b4d1f);box-shadow:0 0 0 1.5px #2a1d0b,0 0 10px rgba(214,181,111,.4)}
+.lt.new{outline:0;box-shadow:0 0 0 1px #4a3517,0 0 0 2px #e9d39a,0 0 18px rgba(47,212,196,.35),0 10px 24px rgba(0,0,0,.5)}
+.paper{border-radius:2px;border:0;box-shadow:0 0 0 1px #4a3517,0 0 0 3px #0b101c,0 0 0 4px #c9a050,0 14px 30px rgba(0,0,0,.5);background-image:var(--grain),repeating-linear-gradient(to bottom,transparent 0 calc(2em - 1px),rgba(120,85,35,.18) calc(2em - 1px) 2em)}
+.decos button{border-radius:0;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px),0 6px)}
+.decos button.on{outline:2px solid #e9d39a;outline-offset:-4px}
+.seg button.on{border-radius:0;background:var(--metal);color:#1d1407;box-shadow:none;clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 50%,calc(100% - 7px) 100%,7px 100%,0 50%)}
+.prompts button{border-radius:0;clip-path:polygon(6px 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,6px 100%,0 50%);box-shadow:none;background:rgba(214,181,111,.08)}
+
+/* 시트·로그인 카드: 위쪽 금속 가장자리 */
+.sheet,.auth-card{border-radius:0;box-shadow:0 -1px 0 #4a3517,0 -2px 0 #c9a050,0 -3px 0 #4a3517,0 -24px 50px rgba(0,0,0,.5);
+  background:var(--grain),linear-gradient(180deg,#141c2e,#0a1020)}
+.sheet .grab{border-radius:0;transform:rotate(45deg);width:9px;height:9px;background:var(--metal)}
+.count{filter:drop-shadow(0 2px 0 rgba(0,0,0,.6)) drop-shadow(0 0 22px rgba(214,181,111,.25))}
+.pairs .arrow{color:var(--magic);text-shadow:0 0 8px rgba(47,212,196,.5)}
+.pairs li{border-top-color:rgba(214,181,111,.14)}
+.toast{border-radius:0;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%);border:0;background:var(--metal);color:#1d1407;font-weight:600;padding:12px 24px}
+.x2{border-radius:0;border-color:#3d2e14;background:linear-gradient(180deg,#070b16,#0c1222)}
+:focus-visible{outline:2px solid var(--magic);outline-offset:2px}
