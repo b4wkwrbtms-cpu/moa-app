@@ -29,7 +29,8 @@ const ERR = {
   empty: '내용을 적어 주세요.',
   slow_down: '잠깐만요, 조금 천천히 보내 주세요.',
   revealed: '이미 공개됐어요.',
-  not_host: '공개는 방장만 할 수 있어요.',
+  not_host: '방장만 할 수 있어요.',
+  not_started: '방장이 마니또를 시작하면 열려요.',
   bad_room: '방 코드가 맞지 않아요. 방장에게 받은 6자리 숫자를 확인해 주세요.',
   bad_name: '목록에 없는 이름이에요.',
   bad_names: '이름을 3명 이상, 30자 이내로 적어 주세요.',
@@ -143,7 +144,7 @@ function showLanding() {
     <button class="btn ghost wide" id="goLogin" type="button">아이디로 로그인</button>
     <button class="btn soft wide" id="goCreate" type="button">방장: 새 마니또 방 만들기</button>
     <button class="link" id="goJoin" type="button">예전에 받은 쪽지 코드가 있어요</button>`,
-    '방장에게 받은 방 코드로 가입하고 내 이름을 고르면, 내가 몰래 챙길 사람이 나와요.');
+    '방장에게 받은 방 코드로 가입하고 내 이름을 고르세요. 방장이 시작하면 내가 몰래 챙길 사람이 나와요.');
   $('#goSign').onclick = () => showSignup();
   $('#goLogin').onclick = () => showLogin();
   $('#goCreate').onclick = () => showCreate();
@@ -254,7 +255,7 @@ function showCreate() {
 }
 function inviteText(st) {
   const d = korDate(st.game.reveal_date), b = st.game.budget;
-  return `[마니또] 우리 마니또 시작해요!\n1. 아래 주소를 열고 '가입하기'를 눌러요.\n${APP_URL}\n2. 방 코드 ${st.game.code} 를 넣고 아이디·비밀번호를 만들어요.\n3. 목록에서 꼭 내 이름을 고르면, 내가 몰래 챙길 사람이 나와요.\n\n아이폰은 사파리 공유 버튼 → '홈 화면에 추가'를 하면 카톡처럼 알림이 와요.` +
+  return `[마니또] 우리 마니또 시작해요!\n1. 아래 주소를 열고 '가입하기'를 눌러요.\n${APP_URL}\n2. 방 코드 ${st.game.code} 를 넣고 아이디·비밀번호를 만들어요.\n3. 목록에서 꼭 내 이름을 골라요.\n4. 모두 들어오면 방장이 시작을 눌러요. 그때 내가 몰래 챙길 사람이 나와요.\n\n아이폰은 사파리 공유 버튼 → '홈 화면에 추가'를 하면 카톡처럼 알림이 와요.` +
     (d ? `\n공개 예정일: ${d} (방장이 공개 버튼을 누르면 공개돼요)` : '') + (b ? `\n선물 예산: ${b}` : '');
 }
 async function copyInvite() {
@@ -266,7 +267,7 @@ function openRoomSheet() {
   const st = S.st;
   openSheet(`<h2>방을 만들었어요!</h2>
     <p>방 코드는 <b class="disp" style="font-size:30px;color:var(--red);letter-spacing:2px">${esc(st.game.code)}</b> 예요.</p>
-    <p class="label">단톡방에 앱 주소와 방 코드를 올려 주세요. 친구들은 가입하고 자기 이름만 고르면 돼요. 추첨 결과는 방장도 볼 수 없어요.</p>
+    <p class="label">단톡방에 앱 주소와 방 코드를 올려 주세요. 친구들은 가입하고 자기 이름만 고르면 돼요. 모두 들어온 걸 확인한 뒤 '마니또 시작하기'를 누르면 그때 각자 챙길 사람이 나와요. 추첨 결과는 방장도 볼 수 없어요.</p>
     <button class="btn wide" type="button" id="cpInv" style="margin-top:14px">단톡방 안내 메시지 복사</button>
     <button class="btn ghost wide" type="button" id="rLater" style="margin-top:8px">시작하기</button>`);
   $('#cpInv').onclick = copyInvite;
@@ -391,7 +392,7 @@ $('#tabs').addEventListener('click', e => {
 function render() {
   const st = S.st; if (!st) return;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-  $('#hello').textContent = { home: st.me.name + '님의 쪽지', chats: '대화', letters: '편지함', reveal: '공개하는 날' }[S.tab];
+  $('#hello').textContent = { home: st.me.name + (st.game.started ? '님의 쪽지' : '님, 환영해요'), chats: '대화', letters: '편지함', reveal: '공개하는 날' }[S.tab];
   ({ home: renderHome, chats: renderChats, letters: renderLetters, reveal: renderReveal })[S.tab]();
 }
 
@@ -418,7 +419,61 @@ function bindNotifyBtn() {
   b.onclick = () => pushOK() ? enablePush() : openNotifySheet();
 }
 
+function renderWaiting() {
+  const st = S.st, me = st.me, roster = st.roster || [];
+  const left = roster.filter(r => !r.joined).length;
+  $('#main').innerHTML = `
+    <section class="card slip">
+      <p class="label">시작을 기다리는 중</p>
+      <div class="seal">비밀</div>
+      <p class="name" style="font-size:clamp(30px,9vw,40px)">${left ? '아직 ' + left + '명이 안 왔어요' : '모두 들어왔어요'}</p>
+      <p class="wish">방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 모두 들어온 걸 확인하고 시작하면, 내가 몰래 챙길 사람이 나와요. 짝은 이미 비밀리에 정해져 있어요.</p>
+      <div class="row"><button class="btn" type="button" id="waitGroup">익명 단체방에서 기다리기</button></div>
+    </section>
+    <section class="card"><h2>들어온 사람</h2>
+      <div class="prompts" style="margin-top:10px">${roster.map(r => `<span class="chip ${r.joined ? 'hot' : ''}">${esc(r.name)}${r.joined ? '' : ' (아직)'}</span>`).join('')}</div>
+    </section>
+    ${me.is_host ? `<section class="card"><h2>방장 메뉴</h2>
+      <p class="label">방 코드 <b style="color:var(--red);font-size:18px;letter-spacing:1px">${esc(st.game.code || '')}</b> · ${roster.length - left}명 / ${roster.length}명 들어옴</p>
+      <div class="row"><button class="btn soft" type="button" id="hostInv">단톡방 안내 메시지 복사</button></div>
+      <div class="row"><button class="btn wide" type="button" id="startBtn">마니또 시작하기</button></div>
+      <p class="hint">누르면 모두에게 알림이 가고, 각자 챙길 사람이 나와요.</p></section>` : ''}
+    <section class="card">
+      <h2>비밀 친구에게 남길 힌트</h2>
+      <form id="wishForm">
+        <label class="field"><span>좋아하는 것, 요즘 필요한 것을 적어 두면 나를 챙길 친구가 볼 수 있어요</span>
+        <textarea class="input" id="wishIn" maxlength="300" rows="2" style="min-height:76px">${esc(me.wish)}</textarea></label>
+        <button class="btn small ghost" type="submit">힌트 저장</button>
+      </form>
+    </section>
+    ${notifyCardHTML()}`;
+  $('#waitGroup').onclick = () => openChat('group');
+  const hi = $('#hostInv'); if (hi) hi.onclick = copyInvite;
+  const sb = $('#startBtn');
+  if (sb) sb.onclick = async () => {
+    if (!sb.dataset.armed) {
+      sb.dataset.armed = 1;
+      sb.textContent = left ? `아직 ${left}명이 안 들어왔어요. 그래도 시작하려면 한 번 더` : '한 번 더 누르면 시작해요';
+      setTimeout(() => { if (sb.isConnected) { delete sb.dataset.armed; sb.textContent = '마니또 시작하기'; } }, 5000);
+      return;
+    }
+    sb.disabled = true;
+    try {
+      await rpc('mn_start', { p_token: S.token });
+      fetch(`${SB}/functions/v1/mn-notify`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: S.token, start: true }) }).catch(() => {});
+      await refreshState(); render(); toast('마니또를 시작했어요!');
+    } catch (er) { toast(errText(er)); sb.disabled = false; }
+  };
+  $('#wishForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await rpc('mn_wish', { p_token: S.token, p_text: $('#wishIn').value }); S.st.me.wish = $('#wishIn').value.trim(); toast('힌트를 저장했어요. 나를 챙길 친구만 볼 수 있어요.'); }
+    catch (er) { toast(errText(er)); }
+  };
+  bindNotifyBtn();
+}
+
 function renderHome() {
+  if (!S.st.game.started) { renderWaiting(); return; }
   const st = S.st, me = st.me, dd = dday(st);
   const targetLine = st.target.joined
     ? (st.target.wish ? `<p class="wish">${esc(me.target)}님이 남긴 힌트: ${esc(st.target.wish)}</p>` : `<p class="wish">${esc(me.target)}님은 아직 힌트를 남기지 않았어요.</p>`)
@@ -473,15 +528,16 @@ function renderHome() {
 
 const ROOM = {
   group: st => ({ t: '익명 단체방', av: '단', cls: 'g', sub: `여기서 나는 '익명의 ${st.me.alias}'예요` }),
-  out: st => ({ t: st.me.target, av: st.me.target.slice(0, 1), cls: 'o', sub: `${st.me.target}님은 내가 누군지 몰라요` }),
+  out: st => st.me.target ? ({ t: st.me.target, av: st.me.target.slice(0, 1), cls: 'o', sub: `${st.me.target}님은 내가 누군지 몰라요` }) : ({ t: '내가 챙길 친구', av: '?', cls: 'o', sub: '마니또가 시작되면 열려요' }),
   in: st => ({ t: st.game.revealed && st.angel.name ? st.angel.name + ' (비밀 친구)' : '비밀 친구', av: '?', cls: 'i', sub: st.game.revealed ? '공개됐어요! 나를 챙겨 준 친구예요' : '나를 챙기는 친구예요. 누군지는 공개되면 알 수 있어요' })
 };
 function renderChats() {
   const st = S.st;
   const row = k => {
     const r = ROOM[k](st), info = st.rooms?.[k] || {}, last = info.last;
-    const disabled = k === 'in' && !st.angel.joined;
-    const prev = disabled ? '비밀 친구가 가입하면 열려요' : last ? (last.mine ? '나: ' : '') + last.body : '아직 대화가 없어요';
+    const locked = k !== 'group' && !st.game.started;
+    const disabled = locked || (k === 'in' && !st.angel.joined);
+    const prev = locked ? '마니또가 시작되면 열려요' : disabled ? '비밀 친구가 가입하면 열려요' : last ? (last.mine ? '나: ' : '') + last.body : '아직 대화가 없어요';
     return `<button class="room" type="button" data-room="${k}" ${disabled ? 'disabled' : ''}>
       <span class="ava ${r.cls}">${esc(r.av)}</span>
       <span class="room-t"><b>${esc(r.t)}</b><span>${esc(prev)}</span></span>
@@ -496,6 +552,7 @@ function renderChats() {
 const chat = $('#chat'), log = $('#chatLog'), input = $('#chatIn');
 function openChat(kind) {
   const st = S.st;
+  if (kind !== 'group' && !st.game.started) { toast(ERR.not_started); return; }
   if (kind === 'in' && !st.angel.joined) { toast(ERR.no_angel); return; }
   S.chat = kind;
   const r = ROOM[kind](st);
@@ -607,6 +664,7 @@ async function loadLetters() {
   } catch (e) { toast(errText(e)); }
 }
 function renderLetters() {
+  if (!S.st.game.started) { $('#main').innerHTML = `<section class="card"><h2>편지함</h2><p class="label">마니또가 시작되면 내가 챙길 친구에게 편지를 쓰고, 비밀 친구의 편지를 받을 수 있어요.</p></section>`; return; }
   $('#main').innerHTML = `<div class="seg" role="tablist"><button type="button" data-seg="in" class="${S.letterSeg === 'in' ? 'on' : ''}">받은 편지</button><button type="button" data-seg="out" class="${S.letterSeg === 'out' ? 'on' : ''}">보낸 편지</button></div>
     <div id="ltList"><p class="note">편지를 불러오는 중…</p></div>
     <button class="btn wide" type="button" id="writeBtn" style="margin-top:16px">편지 쓰기</button>
@@ -652,6 +710,7 @@ function openLetter(id) {
 const PROMPTS = ['요즘 네가 ~하는 모습을 봤어.', '고마웠던 순간은 ', '너를 위해 기도하는 건 ', '너는 이런 점이 참 좋아. ', '공개하는 날 꼭 하고 싶은 말은 '];
 function openCompose(kind) {
   const st = S.st;
+  if (!st.game.started) { toast(ERR.not_started); return; }
   const canIn = st.angel.joined;
   kind = kind === 'in' && canIn ? 'in' : (kind || 'out');
   let deco = 'snow';
@@ -696,6 +755,7 @@ function openCompose(kind) {
 /* ===== 공개 ===== */
 function renderReveal() {
   const st = S.st, dd = dday(st), host = st.me.is_host;
+  if (!st.game.started) { $('#main').innerHTML = `<section class="card"><h2>아직 시작 전이에요</h2><p class="label">방장이 마니또를 시작하고, 나중에 공개 버튼을 누르면 이 화면에 모두의 짝이 나와요.</p></section>`; return; }
   if (!st.game.revealed) {
     $('#main').innerHTML = `<section class="card">
       <p class="label">${st.game.reveal_date ? '공개 예정일 ' + korDate(st.game.reveal_date) : '공개 예정일이 정해지지 않았어요'}</p>
@@ -823,16 +883,22 @@ function go(h) {
   if (!S.st) return;
   if (h.startsWith('#chat-')) { const k = h.slice(6); if (ROOM[k]) { closeSheet(); openChat(k); } }
   else if (h === '#letters') { closeChat(); S.tab = 'letters'; render(); }
+  else if (h === '#home') { closeChat(); closeSheet(); S.tab = 'home'; render(); }
   else if (h === '#reveal') { closeChat(); closeSheet(); S.tab = 'reveal'; render(); }
 }
-function routeHash() { const h = location.hash; if (h.startsWith('#chat-') || h === '#letters' || h === '#reveal') go(h); }
+function routeHash() { const h = location.hash; if (h.startsWith('#chat-') || h === '#letters' || h === '#reveal' || h === '#home') go(h); }
 
 /* ===== 주기적으로 새 소식 확인 ===== */
 setInterval(() => {
   if (!S.token || !S.st || document.hidden) return;
   if (S.chat) loadChat(false);
-  else if (Date.now() - S.lastState > 12000) {
-    refreshState().then(() => { if (S.tab === 'chats') renderChats(); });
+  else if (Date.now() - S.lastState > (S.st.game.started ? 12000 : 6000)) {
+    const sig = st => st ? [st.game.started, st.game.revealed, (st.roster || []).filter(r => r.joined).length].join() : '';
+    const before = sig(S.st);
+    refreshState().then(() => {
+      if (S.tab === 'chats') renderChats();
+      else if (sig(S.st) !== before && document.activeElement?.tagName !== 'TEXTAREA') render();
+    });
   }
 }, 2500);
 document.addEventListener('visibilitychange', () => {
