@@ -180,33 +180,7 @@ function openInstallSheet() {
 }
 
 /* ===== 로그인 전 화면 ===== */
-const ENV_SVG = `<div class="candles" aria-hidden="true">
-    <i class="candle" style="left:7%;top:46px;animation-delay:-1s"></i>
-    <i class="candle" style="left:5%;top:215px;animation-delay:-3s"></i>
-    <i class="candle" style="right:8%;top:52px;animation-delay:-2s"></i>
-    <i class="candle" style="right:5%;top:228px;animation-delay:-4.5s"></i>
-    <i class="candle" style="left:30%;top:168px;animation-delay:-5s;opacity:.6"></i></div>
-  <svg class="env" viewBox="0 0 400 210" aria-hidden="true" style="stroke:none">
-    <defs><linearGradient id="cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2140"/><stop offset="1" stop-color="#0e1120"/></linearGradient>
-      <radialGradient id="mg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3cf" stop-opacity=".55"/><stop offset="1" stop-color="#fff3cf" stop-opacity="0"/></radialGradient></defs>
-    <circle cx="318" cy="44" r="46" fill="url(#mg)"/>
-    <path d="M330 22a24 24 0 1 0 6 40 20 20 0 1 1-6-40z" fill="#f4e6bf"/>
-    <g fill="url(#cs)" stroke="rgba(216,180,106,.35)" stroke-width="1">
-      <path d="M0 210 V170 Q60 150 120 166 T240 160 T400 168 V210 Z"/>
-      <path d="M92 210 V120 h16 V96 l-8-26 l-8 26 v24 h-0 z"/>
-      <path d="M128 210 V104 h22 V74 l-11-34 l-11 34 v30 z"/>
-      <path d="M160 210 V128 h80 V210 z"/>
-      <path d="M176 128 V92 h18 V66 l-9-30 l-9 30 v26 z"/>
-      <path d="M206 128 V84 h26 V50 l-13-42 l-13 42 v34 z"/>
-      <path d="M250 210 V112 h20 V86 l-10-30 l-10 30 v26 z"/>
-      <path d="M284 210 V132 h14 V112 l-7-20 l-7 20 v20 z"/>
-    </g>
-    <g fill="#f6c86a">
-      <rect x="136" y="116" width="5" height="8" rx="2"/><rect x="214" y="98" width="5" height="9" rx="2.5"/><rect x="223" y="98" width="5" height="9" rx="2.5"/>
-      <rect x="183" y="104" width="4" height="7" rx="2"/><rect x="257" y="124" width="5" height="8" rx="2"/><rect x="98" y="132" width="4" height="7" rx="2"/>
-      <rect x="176" y="146" width="6" height="9" rx="3" opacity=".8"/><rect x="196" y="146" width="6" height="9" rx="3"/><rect x="216" y="146" width="6" height="9" rx="3" opacity=".7"/>
-      <path d="M192 210 v-26 a8 8 0 0 1 16 0 v26 z" opacity=".85"/></g>
-    <g fill="#f4e6bf"><circle cx="40" cy="30" r="1"/><circle cx="90" cy="18" r="1.3"/><circle cx="150" cy="22" r=".9"/><circle cx="262" cy="16" r="1.1"/><circle cx="372" cy="100" r="1"/><circle cx="24" cy="96" r="1.2"/></g></svg>`;
+const ENV_SVG = '';
 
 function authShell(inner, sub) {
   $('#auth').innerHTML = `<div class="auth"><div class="auth-art"><h1>마니또 쪽지함</h1>
@@ -666,7 +640,7 @@ async function loadChat(first) {
   } catch (e) { if (first) toast(errText(e)); }
 }
 const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-const COLORS = ['#56708f', '#3d5a4b', '#6b5a86', '#9a6b3f', '#3f6f78', '#8e4a5a', '#5d6438', '#3c4f80'];
+const COLORS = ['#343c5e', '#6b7a4a', '#c4573f', '#b7832a', '#5b7396', '#8a6a9e', '#4c7a72', '#9a5b3c'];
 const colorOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 function paintChat(stick) {
   const k = S.chat, list = S.msgs[k] || [];
@@ -688,7 +662,7 @@ function paintChat(stick) {
     } else {
       const label = m.who;
       const mini = k === 'group' ? esc((m.tag || label).slice(0, 2)) : k === 'in' ? '?' : esc(label.slice(0, 1));
-      const bg = k === 'group' ? colorOf(m.tag || label) : k === 'in' ? '#8e2034' : '#142039';
+      const bg = k === 'group' ? colorOf(m.tag || label) : k === 'in' ? '#c4573f' : '#b7832a';
       html += `<div class="msg ${same ? '' : 'first'}"><span class="mini ${same ? 'blank' : ''}" style="background:${bg}">${mini}</span><div class="col">${same ? '' : `<div class="who">${esc(label)}</div>`}<div class="bub">${esc(m.body)}</div></div>${showTime ? `<span class="time">${esc(tFmt(m.at))}</span>` : ''}</div>`;
     }
     prev = m;
@@ -834,7 +808,7 @@ function renderReveal() {
   const st = S.st, dd = dday(st), host = st.me.is_host;
   if (!st.game.started) { $('#main').innerHTML = `<section class="card"><h2>아직 시작 전이에요</h2><p class="label">방장이 마니또를 시작하고, 나중에 공개 버튼을 누르면 이 화면에 모두의 짝이 나와요.</p></section>`; return; }
   if (!st.game.revealed) {
-    $('#main').innerHTML = `<section class="card">
+    $('#main').innerHTML = `<section class="card"><div class="reveal-art" role="img" aria-label="촛불이 켜진 성의 방에서 선물 상자가 열리는 그림"></div>
       <p class="label">${st.game.reveal_date ? '공개 예정일 ' + korDate(st.game.reveal_date) : '공개 예정일이 정해지지 않았어요'}</p>
       ${dd != null ? `<p class="count">${dd > 0 ? 'D-' + dd : '곧!'}</p>` : ''}
       <p>방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 공개 버튼을 누르면 이 화면에 모든 짝이 나타나고, 익명 단체방의 이름표가 풀리고, 봉인 편지가 열려요. 날짜가 돼도 저절로 열리지 않아요.</p>
@@ -863,7 +837,7 @@ function renderReveal() {
       <p class="name">${esc(st.angel.name || '아직 가입하지 않은 친구')}</p>
       ${st.me.guess ? `<p class="wish">${st.me.guess === st.angel.name ? '맞혔어요! 눈치가 대단해요.' : `${esc(st.me.guess)}님으로 찍었는데, 아쉽게 빗나갔어요.`}</p>` : ''}
     </section>
-    <section class="card"><h2>모두의 짝</h2>
+    <section class="card"><div class="reveal-art" role="img" aria-label="선물 상자가 열리는 그림"></div><h2>모두의 짝</h2>
       <ul class="pairs">${pairs.map(p => `<li><b>${esc(p.giver)}</b><span class="arrow">→</span><b>${esc(p.target)}</b>
         <small>단체방 이름: 익명의 ${esc(p.alias)}${p.guess ? ` · 추측 ${p.guess === angelOf(p.giver) ? '성공' : '실패'}` : ''}</small></li>`).join('')}</ul>
     </section>

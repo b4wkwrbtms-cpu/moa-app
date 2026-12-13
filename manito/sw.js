@@ -10,8 +10,8 @@ self.addEventListener('push', e => {
   const title = d.title || '마니또 쪽지함';
   const opts = {
     body: d.body || '새 소식이 있어요.',
-    icon: 'icon-192.png',
-    badge: 'icon-192.png',
+    icon: 'https://d8j0ntlcm91z4.cloudfront.net/user_3KNtGDNwkB1DP3GRiC0JLZOBANC/hf_20261213_075302_f116678e-8e79-41b2-b89f-1d1999bf8d67.png',
+    badge: 'https://d8j0ntlcm91z4.cloudfront.net/user_3KNtGDNwkB1DP3GRiC0JLZOBANC/hf_20261213_075302_f116678e-8e79-41b2-b89f-1d1999bf8d67.png',
     tag: d.tag || 'manito',
     renotify: true,
     data: { url: d.url || '' }
