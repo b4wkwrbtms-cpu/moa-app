@@ -1,0 +1,16 @@
+{
+  "name": "마니또 쪽지함",
+  "short_name": "마니또",
+  "description": "비밀 추첨, 익명 대화, 편지를 주고받는 마니또 앱",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e2483d",
+  "theme_color": "#e2483d",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

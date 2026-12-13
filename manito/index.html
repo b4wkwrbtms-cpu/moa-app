@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>마니또 쪽지함</title>
+<meta name="theme-color" content="#e2483d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="마니또">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<div id="boot" class="boot"><p>마니또 쪽지함을 여는 중…</p></div>
+
+<!-- 로그인 전 화면 -->
+<section id="auth" hidden></section>
+
+<!-- 로그인 후 화면 -->
+<section id="app" hidden>
+  <header class="top">
+    <div class="top-in">
+      <h1 id="hello">마니또 쪽지함</h1>
+      <button class="icon-btn" id="openSettings" type="button" aria-label="설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+      </button>
+    </div>
+  </header>
+  <main id="main"></main>
+  <nav class="tabs" id="tabs" aria-label="메뉴">
+    <button type="button" data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>쪽지</span></button>
+    <button type="button" data-tab="chats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c5 0 9 3.1 9 7s-4 7-9 7c-.9 0-1.8-.1-2.6-.3L5 20l1.2-3.5C4.2 15.2 3 13.2 3 11c0-3.9 4-7 9-7Z"/></svg><span>대화</span><i class="dot" id="dotChats" hidden></i></button>
+    <button type="button" data-tab="letters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg><span>편지</span><i class="dot" id="dotLetters" hidden></i></button>
+    <button type="button" data-tab="reveal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4z"/><path d="M3 7h18v3H3zM12 7v13"/><path d="M12 7c-2-3-6-3-6-1s3 1 6 1c3 0 6 1 6-1s-4-2-6 1Z"/></svg><span>공개</span></button>
+  </nav>
+</section>
+
+<!-- 대화방 (카톡식 전체 화면) -->
+<section id="chat" class="chat" hidden aria-label="대화방">
+  <header class="chat-head">
+    <button class="icon-btn" id="chatBack" type="button" aria-label="뒤로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <div class="chat-title"><b id="chatTitle"></b><small id="chatSub"></small></div>
+  </header>
+  <div class="chat-log" id="chatLog" aria-live="polite"></div>
+  <form class="chat-bar" id="chatForm">
+    <textarea id="chatIn" rows="1" placeholder="메시지 보내기" aria-label="메시지" enterkeyhint="send"></textarea>
+    <button type="submit" class="send" id="chatSend" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button>
+  </form>
+</section>
+
+<!-- 아래에서 올라오는 시트 -->
+<div id="sheetWrap" class="sheet-wrap" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js?v=1"></script>
+</body>
+</html>

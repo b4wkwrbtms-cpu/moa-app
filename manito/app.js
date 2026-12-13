@@ -1,0 +1,780 @@
+{
+'use strict';
+/* ===== 설정 ===== */
+const SB = 'https://ownarhjgryafrgoouirs.supabase.co';
+const KEY = 'sb_publishable_MNcnBoOldNm0FN0r9G98aA_OB_gS87n';
+const VAPID = 'BOJChuWXP34MZJ7N_FAy4rWqB3YRh-0rqpiBmRSz74KN-TDXvZ5YGswoWlnK5MPOz5rHnxngBpXepm1Jr_nHK-E';
+const APP_URL = location.origin + location.pathname;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)) } catch (e) { return null } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} }
+};
+function toast(t) {
+  const el = $('#toast'); el.textContent = t; el.classList.add('on');
+  clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2400);
+}
+
+const ERR = {
+  bad_id: '아이디는 영문 소문자, 숫자, 밑줄(_)로 3~20자로 만들어 주세요.',
+  bad_pw: '비밀번호는 4자 이상으로 정해 주세요.',
+  bad_code: '쪽지 코드를 읽지 못했어요. 받은 메시지를 다시 붙여 넣어 주세요.',
+  name_taken: '이 쪽지로는 이미 가입했어요. 아이디로 로그인해 주세요.',
+  id_taken: '이미 누가 쓰는 아이디예요. 다른 아이디를 정해 주세요.',
+  bad_login: '아이디나 비밀번호가 맞지 않아요.',
+  no_angel: '비밀 친구가 아직 가입하지 않았어요.',
+  too_long: '글이 너무 길어요. 조금 줄여 주세요.',
+  empty: '내용을 적어 주세요.',
+  slow_down: '잠깐만요, 조금 천천히 보내 주세요.',
+  revealed: '이미 공개됐어요.',
+  not_host: '공개는 방장만 할 수 있어요.',
+  login: '다시 로그인해 주세요.',
+  network: '인터넷 연결을 확인해 주세요.'
+};
+const errText = e => ERR[e && e.message] || ERR.network;
+
+/* ===== 서버 ===== */
+async function rpc(fn, args) {
+  let r;
+  try {
+    r = await fetch(`${SB}/rest/v1/rpc/${fn}`, {
+      method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {})
+    });
+  } catch (e) { throw new Error('network'); }
+  const t = await r.text();
+  let d = null; try { d = t ? JSON.parse(t) : null } catch (e) {}
+  if (!r.ok) {
+    const m = (d && d.message) || 'network';
+    if (m === 'login' && S.token) { signOut(true); }
+    throw new Error(m);
+  }
+  return d;
+}
+function notify(item) {
+  fetch(`${SB}/functions/v1/mn-notify`, {
+    method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: S.token, item })
+  }).catch(() => {});
+}
+
+/* ===== 쪽지 코드 (이전 쪽지함과 같은 방식) ===== */
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const mix = i => (i * 37 + 11) & 255;
+function encode(o) {
+  const b = new TextEncoder().encode(JSON.stringify(o));
+  const k = new Uint8Array(8); crypto.getRandomValues(k);
+  return 'm' + hex(k) + hex(b.map((x, i) => x ^ k[i % 8] ^ mix(i)));
+}
+function decode(text) {
+  try {
+    const m = String(text).match(/m[0-9a-f]{40,}/i);
+    if (!m) return null;
+    let h = m[0].slice(1).toLowerCase();
+    if (h.length % 2) h = h.slice(0, -1);
+    const all = h.match(/../g).map(x => parseInt(x, 16));
+    const k = all.slice(0, 8);
+    const b = new Uint8Array(all.slice(8).map((x, i) => x ^ k[i % 8] ^ mix(i)));
+    const o = JSON.parse(new TextDecoder().decode(b));
+    return o && o.n && o.t ? o : null;
+  } catch (e) { return null; }
+}
+const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+function cycle(n) {
+  const p = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { const j = rnd(i); [p[i], p[j]] = [p[j], p[i]]; }
+  return p;
+}
+
+/* ===== 날짜 ===== */
+function korDate(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? (+m[2]) + '월 ' + (+m[3]) + '일' : ''; }
+function dday(st) {
+  const g = st.game; if (!g.reveal_date) return null;
+  const a = Date.UTC(...g.today.split('-').map((x, i) => i === 1 ? x - 1 : +x));
+  const b = Date.UTC(...g.reveal_date.split('-').map((x, i) => i === 1 ? x - 1 : +x));
+  return Math.round((b - a) / 86400000);
+}
+function plusDays(d) {
+  const t = new Date(); t.setDate(t.getDate() + d);
+  return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+}
+const tFmt = s => new Date(s).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+const dKey = s => { const d = new Date(s); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+const dFmt = s => new Date(s).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+function ago(s) {
+  if (!s) return '';
+  const d = new Date(s), now = new Date();
+  return dKey(s) === dKey(now) ? tFmt(s) : (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+}
+
+/* ===== 상태 ===== */
+const S = {
+  token: store.get('mn.token'),
+  st: null, tab: 'home', chat: null, msgs: { group: [], out: [], in: [] }, last: { group: 0, out: 0, in: 0 },
+  letters: null, letterSeg: 'in', peek: false, lastState: 0, busy: false
+};
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+/* ===== 로그인 전 화면 ===== */
+const ENV_SVG = `<svg class="env" viewBox="0 0 320 220" aria-hidden="true">
+  <rect x="10" y="30" width="300" height="180" rx="14" fill="#b8322a"/>
+  <path d="M10 52 L160 140 L310 52 V196 Q310 210 296 210 H24 Q10 210 10 196 Z" fill="#e2483d"/>
+  <polygon points="14,32 306,32 160,140" fill="#f36b5f"/>
+  <circle cx="160" cy="136" r="26" fill="#ffc93c"/><circle cx="160" cy="136" r="19" fill="none" stroke="#e0a514" stroke-width="2"/>
+  <path d="M160 123l3.8 7.7 8.5 1.2-6.1 6 1.4 8.4-7.6-4-7.6 4 1.4-8.4-6.1-6 8.5-1.2z" fill="#e2483d"/></svg>`;
+
+function authShell(inner, sub) {
+  $('#auth').innerHTML = `<div class="auth"><div class="auth-art"><h1>마니또 쪽지함</h1>
+    <p>${esc(sub || '받은 쪽지 코드로 가입하면 익명 대화와 편지를 주고받을 수 있어요.')}</p>${ENV_SVG}</div>
+    <div class="auth-card"><div class="stack">${inner}</div></div></div>`;
+  $('#auth').hidden = false; $('#app').hidden = true; $('#boot').hidden = true;
+}
+function showLanding() {
+  authShell(`
+    <button class="btn wide" id="goJoin" type="button">받은 쪽지 코드로 가입하기</button>
+    <button class="btn ghost wide" id="goLogin" type="button">아이디로 로그인</button>
+    <button class="link" id="goDraw" type="button">진행자: 새로 추첨하기</button>`);
+  $('#goJoin').onclick = () => showJoin();
+  $('#goLogin').onclick = () => showLogin();
+  $('#goDraw').onclick = () => showDraw();
+}
+function showLogin(msg) {
+  authShell(`<h2>로그인</h2>
+    <form id="loginForm">
+      <label class="field"><span>아이디</span><input class="input" id="lid" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="field"><span>비밀번호</span><input class="input" id="lpw" type="password" autocomplete="current-password" required></label>
+      <button class="btn wide" type="submit">로그인</button>
+      <p class="err" id="lerr">${esc(msg || '')}</p>
+    </form>
+    <button class="link" id="back" type="button">처음으로</button>`, '가입할 때 정한 아이디로 들어와요.');
+  $('#back').onclick = showLanding;
+  $('#loginForm').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.submitter || $('#loginForm button'); b.disabled = true; $('#lerr').textContent = '';
+    try {
+      const r = await rpc('mn_login', { p_username: $('#lid').value, p_password: $('#lpw').value });
+      signIn(r.token);
+    } catch (er) { $('#lerr').textContent = errText(er); b.disabled = false; }
+  };
+}
+function showJoin(prefill) {
+  const slip = prefill ? decode(prefill) : null;
+  if (!slip) {
+    authShell(`<h2>쪽지 코드 넣기</h2>
+      <p class="hint" style="margin:0 0 12px">진행자에게 받은 카톡 메시지를 통째로 붙여 넣어도 돼요.</p>
+      <form id="codeForm">
+        <label class="field"><span>쪽지 코드</span><textarea class="input" id="code" rows="3" autocomplete="off" spellcheck="false" required></textarea></label>
+        <button class="btn wide" type="submit">다음</button>
+        <p class="err" id="cerr"></p>
+      </form>
+      <button class="link" id="back" type="button">처음으로</button>`);
+    $('#back').onclick = showLanding;
+    $('#codeForm').onsubmit = e => {
+      e.preventDefault();
+      const v = $('#code').value;
+      if (decode(v)) showJoin(v); else $('#cerr').textContent = ERR.bad_code;
+    };
+    return;
+  }
+  authShell(`<h2>아이디 만들기</h2>
+    <div class="who-slip"><p class="label">이 쪽지의 주인</p><b>${esc(slip.n)}</b>님</div>
+    <form id="joinForm">
+      <label class="field"><span>아이디 (영문 소문자·숫자)</span><input class="input" id="jid" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="field"><span>비밀번호 (4자 이상)</span><input class="input" id="jpw" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>비밀번호 한 번 더</span><input class="input" id="jpw2" type="password" autocomplete="new-password" required></label>
+      <button class="btn wide" type="submit">가입하고 시작하기</button>
+      <p class="err" id="jerr"></p>
+    </form>
+    <button class="link" id="notMe" type="button">제 쪽지가 아니에요</button>`, `${slip.n}님, 다음부터는 이 아이디로 들어오면 돼요.`);
+  $('#notMe').onclick = () => { history.replaceState(null, '', location.pathname); showLanding(); };
+  $('#joinForm').onsubmit = async e => {
+    e.preventDefault();
+    const err = $('#jerr'); err.textContent = '';
+    if ($('#jpw').value !== $('#jpw2').value) { err.textContent = '두 비밀번호가 서로 달라요.'; return; }
+    const b = $('#joinForm button'); b.disabled = true;
+    try {
+      const r = await rpc('mn_register', {
+        p_game: slip.g || 'g1', p_name: slip.n, p_target: slip.t, p_date: slip.d || '', p_budget: slip.b || '',
+        p_username: $('#jid').value, p_password: $('#jpw').value, p_host: !!slip.h
+      });
+      history.replaceState(null, '', location.pathname);
+      store.set('mn.onboard', 1);
+      signIn(r.token);
+    } catch (er) {
+      err.textContent = errText(er); b.disabled = false;
+      if (er.message === 'name_taken') setTimeout(() => showLogin(ERR.name_taken), 1400);
+    }
+  };
+}
+
+/* ===== 진행자 추첨 ===== */
+function showDraw() {
+  const D = store.get('mn.draw') || { names: ['곽준영', '유엘이', '성준이', '이재민', '정다니엘', '정훈형제'], date: plusDays(14), budget: '1만 원', host: '곽준영', slips: null, sent: {} };
+  const save = () => store.set('mn.draw', D);
+  const msg = s => {
+    const d = korDate(D.date), b = (D.budget || '').trim();
+    return `[마니또] ${s.n}님 전용 쪽지예요.\n아래 링크로 들어가서 가입하면 ${s.n}님이 챙길 사람이 나오고, 익명 대화와 편지를 주고받을 수 있어요. 다른 사람에게 보여 주지 마세요!\n${APP_URL}#${s.token}\n\n링크가 안 열리면 앱에서 '받은 쪽지 코드로 가입하기'를 누르고 이 메시지를 통째로 붙여 넣으세요.\n코드: ${s.token}` +
+      (d ? `\n\n공개 예정일: ${d} (방장이 공개 버튼을 누르면 공개돼요)` : '') + (b ? `\n선물 예산: ${b}` : '');
+  };
+  const render = () => {
+    if (!D.slips) {
+      authShell(`<h2>새로 추첨하기</h2>
+        <p class="hint" style="margin:0 0 6px">한 사람이 다음 사람을 챙기는 한 줄 고리로 뽑아요. 자기 자신이나 서로를 뽑지 않아요.</p>
+        <div class="names" id="names">${D.names.map((n, i) => `<div class="nm"><input class="input" data-i="${i}" value="${esc(n)}" aria-label="${i + 1}번째 이름"><button class="x2" type="button" data-del="${i}" aria-label="삭제">×</button></div>`).join('')}</div>
+        <button class="btn ghost wide" id="add" type="button">사람 추가</button>
+        <div class="grid2" style="margin-top:14px">
+          <label class="field"><span>공개 예정일</span><input class="input" type="date" id="ddate" value="${esc(D.date)}"></label>
+          <label class="field"><span>선물 예산</span><input class="input" id="dbud" value="${esc(D.budget)}"></label>
+        </div>
+        <label class="field"><span>방장 (공개 버튼을 누를 사람)</span><select class="input" id="dhost">${D.names.filter(n => n.trim()).map(n => `<option ${n === D.host ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+        <button class="btn wide" id="doDraw" type="button">비밀 추첨하기</button>
+        <p class="err" id="derr"></p>
+        <button class="link" id="back" type="button">처음으로</button>`, '이 화면은 진행자만 써요. 결과는 각자 쪽지 안에만 들어 있어요.');
+      $('#names').oninput = e => { const i = e.target.dataset.i; if (i != null) { D.names[+i] = e.target.value; save(); } };
+      $('#names').onclick = e => { const i = e.target.dataset.del; if (i != null) { D.names.splice(+i, 1); save(); render(); } };
+      $('#add').onclick = () => { D.names.push(''); save(); render(); };
+      $('#ddate').onchange = e => { D.date = e.target.value; save(); };
+      $('#dbud').oninput = e => { D.budget = e.target.value; save(); };
+      $('#dhost').onchange = e => { D.host = e.target.value; save(); };
+      $('#doDraw').onclick = () => {
+        const names = D.names.map(n => n.trim()).filter(Boolean);
+        if (names.length < 3) { $('#derr').textContent = '세 명 이상이어야 추첨할 수 있어요.'; return; }
+        if (new Set(names).size !== names.length) { $('#derr').textContent = '같은 이름이 있어요. 구별되게 바꿔 주세요.'; return; }
+        const p = cycle(names.length);
+        const g = 'g' + hex(crypto.getRandomValues(new Uint8Array(4)));
+        D.names = names;
+        const host = names.includes(D.host) ? D.host : names[0]; D.host = host;
+        D.slips = names.map((n, i) => ({ n, token: encode(Object.assign({ n, t: names[p[i]], d: D.date || '', b: (D.budget || '').trim(), g }, n === host ? { h: 1 } : {})) }));
+        D.sent = {}; save(); render(); toast('추첨을 마쳤어요. 결과는 각자 쪽지에만 들어 있어요.');
+      };
+    } else {
+      authShell(`<h2>쪽지 보내기</h2>
+        <p class="warn">각 사람에게 <b>1:1 카톡</b>으로만 보내 주세요. 다른 사람 링크를 열면 그 사람 결과가 보여요.</p>
+        <div class="slips" id="slips">${D.slips.map((s, i) => `<div class="sl ${D.sent[i] ? 'done' : ''}"><b>${esc(s.n)}</b><button class="btn small" type="button" data-copy="${i}">메시지 복사</button><label class="sent"><input type="checkbox" data-sent="${i}" ${D.sent[i] ? 'checked' : ''}>보냄</label></div>`).join('')}</div>
+        <textarea class="copybox" id="copybox" hidden readonly aria-label="복사할 메시지"></textarea>
+        <button class="btn ghost wide" id="redo" type="button">처음부터 다시 뽑기</button>
+        <button class="link" id="back" type="button">처음으로</button>`, '메시지를 받은 사람은 링크로 들어와 가입해요.');
+      $('#slips').onclick = async e => {
+        const i = e.target.dataset.copy; if (i == null) return;
+        const s = D.slips[+i], text = msg(s), box = $('#copybox');
+        try { await navigator.clipboard.writeText(text); box.hidden = true; toast(s.n + '님 메시지를 복사했어요.'); }
+        catch (er) { box.hidden = false; box.value = text; box.focus(); box.select(); toast('아래 글을 길게 눌러 복사하세요.'); }
+      };
+      $('#slips').onchange = e => { const i = e.target.dataset.sent; if (i == null) return; D.sent[i] = e.target.checked; save(); e.target.closest('.sl').classList.toggle('done', e.target.checked); };
+      $('#redo').onclick = e => {
+        const b = e.currentTarget;
+        if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = '한 번 더 누르면 보낸 쪽지가 모두 무효가 돼요'; setTimeout(() => { delete b.dataset.armed; b.textContent = '처음부터 다시 뽑기'; }, 4000); return; }
+        D.slips = null; D.sent = {}; save(); render();
+      };
+    }
+    $('#back').onclick = () => S.token ? enterApp() : showLanding();
+  };
+  render();
+}
+
+/* ===== 로그인 후 ===== */
+function signIn(token) {
+  S.token = token; store.set('mn.token', token);
+  enterApp();
+}
+async function signOut(expired) {
+  const t = S.token; S.token = null; store.set('mn.token', null);
+  S.st = null; S.letters = null; S.msgs = { group: [], out: [], in: [] }; S.last = { group: 0, out: 0, in: 0 };
+  closeChat(); closeSheet();
+  if (!expired && t) rpc('mn_logout', { p_token: t }).catch(() => {});
+  showLogin(expired ? ERR.login : '');
+}
+async function enterApp() {
+  $('#auth').hidden = true; $('#boot').hidden = true; $('#app').hidden = false;
+  await refreshState();
+  if (!S.st) return;
+  render();
+  syncPush();
+  routeHash();
+  if (store.get('mn.onboard')) { store.set('mn.onboard', null); openNotifySheet(true); }
+}
+async function refreshState() {
+  try {
+    S.st = await rpc('mn_state', { p_token: S.token });
+    S.lastState = Date.now();
+    paintDots();
+  } catch (e) {
+    if (e.message !== 'login') toast(errText(e));
+  }
+}
+function unreadTotal() {
+  const st = S.st; if (!st) return 0;
+  return ['group', 'out', 'in'].reduce((a, k) => a + (st.rooms?.[k]?.unread || 0), 0) + (st.letters_unread || 0);
+}
+function paintDots() {
+  const st = S.st; if (!st) return;
+  $('#dotChats').hidden = !['group', 'out', 'in'].some(k => st.rooms?.[k]?.unread);
+  $('#dotLetters').hidden = !st.letters_unread;
+  try { const n = unreadTotal(); if ('setAppBadge' in navigator) n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) {}
+}
+
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  S.tab = b.dataset.tab; render(); window.scrollTo(0, 0);
+});
+function render() {
+  const st = S.st; if (!st) return;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  $('#hello').textContent = { home: st.me.name + '님의 쪽지', chats: '대화', letters: '편지함', reveal: '공개하는 날' }[S.tab];
+  ({ home: renderHome, chats: renderChats, letters: renderLetters, reveal: renderReveal })[S.tab]();
+}
+
+const MISSIONS = [
+  '들키지 않게 응원 한마디 건네기',
+  '그 사람을 위해 매일 한 번 기도하기',
+  '좋아하는 음료나 간식을 몰래 챙겨 주기',
+  '그 사람의 수고를 기억해 두었다가 칭찬하기',
+  '공개하는 날, 손편지와 선물 건네기'
+];
+
+function notifyCardHTML() {
+  if (pushOK() && Notification.permission === 'granted' && store.get('mn.pushOn')) return '';
+  let body;
+  if (pushOK() && Notification.permission === 'denied') body = '알림이 꺼져 있어요. 아이폰 설정 > 알림 > 마니또에서 켤 수 있어요.';
+  else if (pushOK()) body = '새 메시지와 편지가 오면 카톡처럼 알려 드려요.';
+  else if (isIOS() && !isStandalone()) body = '아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요.';
+  else body = '이 브라우저는 알림을 지원하지 않아요. 앱을 열면 새 소식이 보여요.';
+  const btn = pushOK() && Notification.permission !== 'denied' ? '알림 켜기' : (isIOS() && !isStandalone() ? '홈 화면에 추가하는 법' : '');
+  return `<section class="card"><h2>알림</h2><p class="label">${esc(body)}</p>${btn ? `<div class="row"><button class="btn soft" type="button" id="notifyBtn">${btn}</button></div>` : ''}</section>`;
+}
+function bindNotifyBtn() {
+  const b = $('#notifyBtn'); if (!b) return;
+  b.onclick = () => pushOK() ? enablePush() : openNotifySheet();
+}
+
+function renderHome() {
+  const st = S.st, me = st.me, dd = dday(st);
+  const targetLine = st.target.joined
+    ? (st.target.wish ? `<p class="wish">${esc(me.target)}님이 남긴 힌트: ${esc(st.target.wish)}</p>` : `<p class="wish">${esc(me.target)}님은 아직 힌트를 남기지 않았어요.</p>`)
+    : `<p class="wish">${esc(me.target)}님은 아직 가입 전이에요. 먼저 보낸 대화와 편지는 가입하면 볼 수 있어요.</p>`;
+  const others = (st.names || []).filter(n => n !== me.name);
+  $('#main').innerHTML = `
+    <section class="card slip">
+      <p class="label">내가 몰래 챙기는 사람</p>
+      <div class="seal">비밀</div>
+      <p class="name ${S.peek ? '' : 'hide'}" id="tname">${esc(me.target)}</p>
+      <button class="peek" id="peek" type="button">${S.peek ? '이름 가리기' : '눌러서 이름 보기'}</button>
+      ${targetLine}
+      <div class="row"><button class="btn" type="button" data-chat="out">비밀 대화</button><button class="btn ghost" type="button" data-write="out">편지 쓰기</button></div>
+    </section>
+    <section class="card">
+      <h2>나를 챙기는 비밀 친구</h2>
+      <p class="label">${st.angel.joined ? '누군가 나를 몰래 챙기고 있어요. 공개될 때까지 누군지 몰라요.' : '나를 챙길 친구가 아직 가입하지 않았어요.'}</p>
+      <div class="row"><button class="btn soft" type="button" data-chat="in" ${st.angel.joined ? '' : 'disabled'}>비밀 친구와 대화</button><button class="btn ghost" type="button" data-write="in" ${st.angel.joined ? '' : 'disabled'}>답장 편지</button></div>
+      <form id="wishForm" style="margin-top:16px">
+        <label class="field"><span>비밀 친구에게 남기는 힌트 (좋아하는 것, 요즘 필요한 것)</span>
+        <textarea class="input" id="wishIn" maxlength="300" rows="2" style="min-height:76px">${esc(me.wish)}</textarea></label>
+        <button class="btn small ghost" type="submit">힌트 저장</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>${st.game.revealed ? '공개됐어요!' : '공개하는 날'} ${st.game.revealed || dd == null ? '' : dd > 0 ? `<span class="chip hot">D-${dd}</span>` : '<span class="chip hot">곧 공개</span>'}</h2>
+      <p class="label">${st.game.revealed ? '공개 탭에서 모두의 짝을 확인해 보세요.' : (st.game.reveal_date ? '공개 예정일은 ' + korDate(st.game.reveal_date) + '이에요. ' : '') + '방장' + (st.game.host ? '(' + esc(st.game.host) + ')' : '') + '이 공개 버튼을 누르면 모든 짝과 익명 이름표가 공개되고, 봉인 편지가 열려요.'}${st.game.budget ? ' 선물 예산은 ' + esc(st.game.budget) + '이에요.' : ''}</p>
+      ${st.game.revealed ? '' : `<label class="field" style="margin:14px 0 0"><span>내 비밀 친구는 누구일까? (공개되면 맞혔는지 알려 드려요)</span>
+        <select class="input" id="guess"><option value="">아직 모르겠어요</option>${others.map(n => `<option ${me.guess === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`}
+    </section>
+    ${notifyCardHTML()}
+    <details class="card"><summary>몰래 미션 보기</summary><ul class="missions">${MISSIONS.map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>`;
+  $('#peek').onclick = () => { S.peek = !S.peek; renderHome(); };
+  $('#main').querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat));
+  $('#main').querySelectorAll('[data-write]').forEach(b => b.onclick = () => openCompose(b.dataset.write));
+  $('#wishForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await rpc('mn_wish', { p_token: S.token, p_text: $('#wishIn').value }); S.st.me.wish = $('#wishIn').value.trim(); toast('힌트를 저장했어요. 비밀 친구만 볼 수 있어요.'); }
+    catch (er) { toast(errText(er)); }
+  };
+  const g = $('#guess');
+  if (g) g.onchange = async () => {
+    try { await rpc('mn_guess', { p_token: S.token, p_name: g.value }); S.st.me.guess = g.value || null; toast(g.value ? g.value + '님으로 찍어 두었어요.' : '추측을 지웠어요.'); }
+    catch (er) { toast(errText(er)); }
+  };
+  bindNotifyBtn();
+}
+
+const ROOM = {
+  group: st => ({ t: '익명 단체방', av: '단', cls: 'g', sub: `여기서 나는 '익명의 ${st.me.alias}'예요` }),
+  out: st => ({ t: st.me.target, av: st.me.target.slice(0, 1), cls: 'o', sub: `${st.me.target}님은 내가 누군지 몰라요` }),
+  in: st => ({ t: st.game.revealed && st.angel.name ? st.angel.name + ' (비밀 친구)' : '비밀 친구', av: '?', cls: 'i', sub: st.game.revealed ? '공개됐어요! 나를 챙겨 준 친구예요' : '나를 챙기는 친구예요. 누군지는 공개되면 알 수 있어요' })
+};
+function renderChats() {
+  const st = S.st;
+  const row = k => {
+    const r = ROOM[k](st), info = st.rooms?.[k] || {}, last = info.last;
+    const disabled = k === 'in' && !st.angel.joined;
+    const prev = disabled ? '비밀 친구가 가입하면 열려요' : last ? (last.mine ? '나: ' : '') + last.body : '아직 대화가 없어요';
+    return `<button class="room" type="button" data-room="${k}" ${disabled ? 'disabled' : ''}>
+      <span class="ava ${r.cls}">${esc(r.av)}</span>
+      <span class="room-t"><b>${esc(r.t)}</b><span>${esc(prev)}</span></span>
+      <span class="room-m"><span>${last ? esc(ago(last.at)) : ''}</span>${info.unread ? `<span class="badge">${info.unread > 99 ? '99+' : info.unread}</span>` : ''}</span></button>`;
+  };
+  $('#main').innerHTML = `<div class="rooms">${row('group')}${row('out')}${row('in')}</div>
+    <p class="note">익명 단체방에서는 모두 동물이나 겨울 이름으로 보여요. 방장이 공개하면 모든 익명이 풀리니, 그날 웃으며 볼 수 있는 말로 나눠 주세요.</p>`;
+  $('#main').querySelectorAll('[data-room]').forEach(b => b.onclick = () => openChat(b.dataset.room));
+}
+
+/* ===== 대화방 ===== */
+const chat = $('#chat'), log = $('#chatLog'), input = $('#chatIn');
+function openChat(kind) {
+  const st = S.st;
+  if (kind === 'in' && !st.angel.joined) { toast(ERR.no_angel); return; }
+  S.chat = kind;
+  const r = ROOM[kind](st);
+  $('#chatTitle').textContent = r.t; $('#chatSub').textContent = r.sub;
+  chat.hidden = false; document.body.style.overflow = 'hidden';
+  fitViewport();
+  paintChat(true);
+  loadChat(true);
+  if (location.hash !== '#chat-' + kind) history.pushState({ chat: kind }, '', '#chat-' + kind);
+}
+function closeChat() {
+  if (chat.hidden) return;
+  chat.hidden = true; S.chat = null; document.body.style.overflow = '';
+  input.blur();
+  if (S.st) { refreshState().then(() => S.tab === 'chats' || S.tab === 'home' ? render() : paintDots()); }
+}
+$('#chatBack').onclick = () => { if (history.state && history.state.chat) history.back(); else closeChat(); };
+window.addEventListener('popstate', () => { if (!chat.hidden && !location.hash.startsWith('#chat-')) closeChat(); if (!$('#sheetWrap').hidden) closeSheet(); });
+
+async function loadChat(first) {
+  const k = S.chat; if (!k) return;
+  try {
+    const rows = await rpc('mn_list', { p_token: S.token, p_kind: k, p_after: S.last[k] || 0 });
+    if (k !== S.chat) return;
+    if (rows && rows.length) {
+      const have = new Set(S.msgs[k].map(m => m.id));
+      S.msgs[k] = S.msgs[k].filter(m => !m.pending || !rows.some(r => r.mine && r.body === m.body));
+      rows.forEach(r => { if (!have.has(r.id)) S.msgs[k].push(r); });
+      S.msgs[k].sort((a, b) => (a.pending ? 1e15 : a.id) - (b.pending ? 1e15 : b.id));
+      S.last[k] = Math.max(S.last[k] || 0, ...rows.map(r => r.id));
+      paintChat(first || nearBottom());
+      rpc('mn_read', { p_token: S.token, p_key: k, p_last: S.last[k] }).catch(() => {});
+    } else if (first) paintChat(true);
+  } catch (e) { if (first) toast(errText(e)); }
+}
+const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+const COLORS = ['#4b6a9b', '#2e6a4f', '#8a4fa0', '#c06a2b', '#2f7f8f', '#a0485e', '#5f6b2d', '#3c5ab0'];
+const colorOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+function paintChat(stick) {
+  const k = S.chat, list = S.msgs[k] || [];
+  if (!list.length) {
+    const st = S.st;
+    const tip = k === 'group' ? '첫 인사를 남겨 보세요. 모두 익명으로 보여요.'
+      : k === 'out' ? (st.target.joined ? `${st.me.target}님에게 비밀 친구로 말을 걸어 보세요.` : `${st.me.target}님이 가입하면 이 대화를 볼 수 있어요. 먼저 남겨 둬도 돼요.`)
+      : '나를 챙기는 친구에게 고맙다고 말해 보세요.';
+    log.innerHTML = `<p class="empty">${esc(tip)}</p>`; return;
+  }
+  let html = '', prevDay = '', prev = null;
+  for (const m of list) {
+    const day = dKey(m.at);
+    if (day !== prevDay) { html += `<div class="day"><span>${esc(dFmt(m.at))}</span></div>`; prevDay = day; prev = null; }
+    const same = prev && prev.who === m.who && prev.mine === m.mine && (new Date(m.at) - new Date(prev.at)) < 180000;
+    const showTime = true;
+    if (m.mine) {
+      html += `<div class="msg me ${same ? '' : 'first'} ${m.pending ? 'pending' : ''}"><span class="time">${m.pending ? '보내는 중' : esc(tFmt(m.at))}</span><div class="col"><div class="bub">${esc(m.body)}</div></div></div>`;
+    } else {
+      const label = m.who;
+      const mini = k === 'group' ? esc((m.tag || label).slice(0, 2)) : k === 'in' ? '?' : esc(label.slice(0, 1));
+      const bg = k === 'group' ? colorOf(m.tag || label) : k === 'in' ? '#2f3a64' : '#e2483d';
+      html += `<div class="msg ${same ? '' : 'first'}"><span class="mini ${same ? 'blank' : ''}" style="background:${bg}">${mini}</span><div class="col">${same ? '' : `<div class="who">${esc(label)}</div>`}<div class="bub">${esc(m.body)}</div></div>${showTime ? `<span class="time">${esc(tFmt(m.at))}</span>` : ''}</div>`;
+    }
+    prev = m;
+  }
+  log.innerHTML = html;
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+function autoGrow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; }
+input.addEventListener('input', autoGrow);
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); $('#chatForm').requestSubmit(); }
+});
+$('#chatForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const k = S.chat, body = input.value.trim();
+  if (!k || !body) return;
+  input.value = ''; autoGrow(); input.focus();
+  const temp = { id: 'p' + Date.now(), pending: true, mine: true, body, at: new Date().toISOString(), who: '나' };
+  S.msgs[k].push(temp); paintChat(true);
+  try {
+    const r = await rpc('mn_send', { p_token: S.token, p_kind: k, p_body: body });
+    notify(r.id);
+    await loadChat(false);
+    S.msgs[k] = S.msgs[k].filter(m => m !== temp); paintChat(nearBottom());
+  } catch (er) {
+    S.msgs[k] = S.msgs[k].filter(m => m !== temp); paintChat(true);
+    input.value = body; autoGrow(); toast(errText(er));
+  }
+});
+/* 키보드가 올라와도 입력창이 키보드 바로 위에 붙도록 (카톡처럼) */
+function fitViewport() {
+  const vv = window.visualViewport;
+  if (!vv || chat.hidden) return;
+  chat.style.height = vv.height + 'px';
+  chat.style.top = vv.offsetTop + 'px';
+  chat.classList.toggle('kb', vv.height < window.innerHeight - 120);
+  if (document.activeElement === input) log.scrollTop = log.scrollHeight;
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+input.addEventListener('focus', () => setTimeout(fitViewport, 250));
+
+/* ===== 편지 ===== */
+const DECOS = [['snow', '눈송이'], ['pine', '솔잎'], ['star', '별밤'], ['candle', '촛불']];
+async function loadLetters() {
+  try {
+    S.letters = await rpc('mn_list', { p_token: S.token, p_kind: 'letters', p_after: 0 });
+    if (S.tab === 'letters') paintLetters();
+    const got = (S.letters || []).filter(l => !l.mine);
+    if (got.length) rpc('mn_read', { p_token: S.token, p_key: 'letters', p_last: Math.max(...got.map(l => l.id)) }).then(() => { S.st.letters_unread = 0; paintDots(); }).catch(() => {});
+  } catch (e) { toast(errText(e)); }
+}
+function renderLetters() {
+  $('#main').innerHTML = `<div class="seg" role="tablist"><button type="button" data-seg="in" class="${S.letterSeg === 'in' ? 'on' : ''}">받은 편지</button><button type="button" data-seg="out" class="${S.letterSeg === 'out' ? 'on' : ''}">보낸 편지</button></div>
+    <div id="ltList"><p class="note">편지를 불러오는 중…</p></div>
+    <button class="btn wide" type="button" id="writeBtn" style="margin-top:16px">편지 쓰기</button>
+    <p class="note">편지는 대화보다 천천히 오래 남는 마음이에요. 받는 사람은 쓰는 사람이 생각하는 것보다 훨씬 더 기뻐한다는 연구가 있어요.</p>`;
+  $('#main').querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { S.letterSeg = b.dataset.seg; renderLetters(); });
+  $('#writeBtn').onclick = () => openCompose();
+  if (S.letters) paintLetters();
+  loadLetters();
+}
+function letterWho(l) {
+  const st = S.st;
+  if (l.mine) return l.dir === 'out' ? st.me.target + '에게' : (st.game.revealed && st.angel.name ? st.angel.name + '에게' : '비밀 친구에게');
+  return l.dir === 'out' ? st.me.target + '님이' : (l.who === '비밀 친구' ? '비밀 친구가' : l.who + '님이');
+}
+function cardWho(l) {
+  const st = S.st;
+  if (l.mine) return letterWho(l);
+  return l.dir === 'out' ? st.me.target + '님의 답장' : (l.who === '비밀 친구' ? '비밀 친구의 편지' : l.who + '님의 편지');
+}
+function paintLetters() {
+  const el = $('#ltList'); if (!el) return;
+  const list = (S.letters || []).filter(l => S.letterSeg === 'in' ? !l.mine : l.mine).slice().reverse();
+  if (!list.length) {
+    el.innerHTML = `<p class="note">${S.letterSeg === 'in' ? '아직 받은 편지가 없어요. 먼저 마음을 전해 보면 답장이 올지도 몰라요.' : '아직 보낸 편지가 없어요.'}</p>`; return;
+  }
+  const seenMax = store.get('mn.seenLetter') || 0;
+  el.innerHTML = `<div class="letters">${list.map(l => `<button type="button" class="lt d-${esc(l.deco)} ${!l.mine && l.id > seenMax ? 'new' : ''}" data-l="${l.id}">
+      <b>${esc(cardWho(l))}</b><small>${l.sealed && l.body == null ? '공개되면 열려요' : esc(ago(l.at))}${l.sealed && l.body != null ? ' · 봉인' : ''}</small></button>`).join('')}</div>`;
+  el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => openLetter(+b.dataset.l));
+}
+function openLetter(id) {
+  const l = (S.letters || []).find(x => x.id === id); if (!l) return;
+  if (!l.mine) store.set('mn.seenLetter', Math.max(store.get('mn.seenLetter') || 0, id));
+  const locked = l.body == null;
+  openSheet(`<h2>${esc(letterWho(l))} 보낸 편지</h2>
+    ${locked ? `<div class="paper d-${esc(l.deco)}"><b>봉인된 편지예요.</b>\n방장이 마니또를 공개하면 열 수 있어요. 그때까지 두근두근 기다려 주세요.</div>`
+             : `<div class="paper d-${esc(l.deco)}">${esc(l.body)}</div>`}
+    <p class="hint">${esc(ago(l.at))}에 보냄${l.sealed ? ', 공개되면 열리는 봉인 편지' : ''}</p>
+    ${!l.mine ? `<div class="row" style="display:flex;margin-top:14px"><button class="btn wide" type="button" id="replyBtn">답장 쓰기</button></div>` : ''}`);
+  const rb = $('#replyBtn'); if (rb) rb.onclick = () => openCompose(l.dir);
+  if (S.tab === 'letters') paintLetters();
+}
+const PROMPTS = ['요즘 네가 ~하는 모습을 봤어.', '고마웠던 순간은 ', '너를 위해 기도하는 건 ', '너는 이런 점이 참 좋아. ', '공개하는 날 꼭 하고 싶은 말은 '];
+function openCompose(kind) {
+  const st = S.st;
+  const canIn = st.angel.joined;
+  kind = kind === 'in' && canIn ? 'in' : (kind || 'out');
+  let deco = 'snow';
+  const draft = store.get('mn.draft') || '';
+  openSheet(`<h2>편지 쓰기</h2>
+    <form id="ltForm">
+      <div class="radio">
+        <label><input type="radio" name="to" value="out" ${kind === 'out' ? 'checked' : ''}><span><b>${esc(st.me.target)}</b>에게 <small class="hint">비밀 친구로, 내 이름 없이 가요</small></span></label>
+        <label><input type="radio" name="to" value="in" ${kind === 'in' ? 'checked' : ''} ${canIn ? '' : 'disabled'}><span><b>나를 챙기는 비밀 친구</b>에게 <small class="hint">${canIn ? '내 이름으로 가요' : '아직 가입 전이에요'}</small></span></label>
+      </div>
+      <p class="label">편지지</p>
+      <div class="decos" id="decos">${DECOS.map(([k, n]) => `<button type="button" class="d-${k} ${k === deco ? 'on' : ''}" data-deco="${k}" aria-label="${n}"></button>`).join('')}</div>
+      <div class="prompts" id="prompts">${PROMPTS.map(p => `<button type="button">${esc(p)}</button>`).join('')}</div>
+      <label class="field"><span>마음을 담아 적어 주세요</span><textarea class="input" id="ltBody" maxlength="3000" rows="7">${esc(draft)}</textarea></label>
+      <label class="toggle"><input type="checkbox" id="ltSeal"><span>마니또가 공개되면 열리게 봉인하기</span></label>
+      <button class="btn wide" type="submit">편지 보내기</button>
+      <p class="err" id="lterr"></p>
+    </form>`);
+  $('#decos').onclick = e => { const d = e.target.dataset.deco; if (!d) return; deco = d; $('#decos').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.deco === d)); };
+  $('#prompts').onclick = e => {
+    if (e.target.tagName !== 'BUTTON') return;
+    const ta = $('#ltBody'); ta.value = (ta.value ? ta.value.replace(/\s*$/, '\n') : '') + e.target.textContent; ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  };
+  $('#ltBody').oninput = e => store.set('mn.draft', e.target.value);
+  $('#ltForm').onsubmit = async e => {
+    e.preventDefault();
+    const to = e.target.to.value, body = $('#ltBody').value.trim();
+    if (!body) { $('#lterr').textContent = ERR.empty; return; }
+    const b = e.target.querySelector('[type=submit]'); b.disabled = true;
+    try {
+      const r = await rpc('mn_send', { p_token: S.token, p_kind: to, p_body: body, p_letter: true, p_deco: deco, p_sealed: $('#ltSeal').checked });
+      notify(r.id);
+      store.set('mn.draft', null);
+      closeSheet(); toast('편지를 보냈어요.');
+      S.letterSeg = 'out';
+      if (S.tab === 'letters') renderLetters(); else loadLetters();
+    } catch (er) { $('#lterr').textContent = errText(er); b.disabled = false; }
+  };
+}
+
+/* ===== 공개 ===== */
+function renderReveal() {
+  const st = S.st, dd = dday(st), host = st.me.is_host;
+  if (!st.game.revealed) {
+    $('#main').innerHTML = `<section class="card">
+      <p class="label">${st.game.reveal_date ? '공개 예정일 ' + korDate(st.game.reveal_date) : '공개 예정일이 정해지지 않았어요'}</p>
+      ${dd != null ? `<p class="count">${dd > 0 ? 'D-' + dd : '곧!'}</p>` : ''}
+      <p>방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 공개 버튼을 누르면 이 화면에 모든 짝이 나타나고, 익명 단체방의 이름표가 풀리고, 봉인 편지가 열려요. 날짜가 돼도 저절로 열리지 않아요.</p>
+      <p class="label">지금 ${st.game.members}명이 가입했어요.${st.me.guess ? ` 내 추측: ${esc(st.me.guess)}` : ''}</p>
+    </section>
+    ${host ? `<section class="card"><h2>방장 공개 버튼</h2>
+      <p class="label">모두 모였을 때 누르세요. 누르는 순간 모두에게 알림이 가요.</p>
+      <div class="row"><button class="btn wide" type="button" id="revealBtn">지금 마니또 공개하기</button></div></section>` : ''}`;
+    const b = $('#revealBtn');
+    if (b) b.onclick = async () => {
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = '한 번 더 누르면 모두에게 공개돼요'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = '지금 마니또 공개하기'; } }, 4000); return; }
+      b.disabled = true;
+      try {
+        await rpc('mn_reveal', { p_token: S.token, p_on: true });
+        fetch(`${SB}/functions/v1/mn-notify`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ token: S.token, reveal: true }) }).catch(() => {});
+        await refreshState(); render(); toast('마니또를 공개했어요!');
+      } catch (er) { toast(errText(er)); b.disabled = false; }
+    };
+    return;
+  }
+  const pairs = st.pairs || [];
+  const angelOf = name => (pairs.find(p => p.target === name) || {}).giver;
+  $('#main').innerHTML = `<section class="card slip">
+      <p class="label">나를 몰래 챙겨 준 사람은</p>
+      <p class="name">${esc(st.angel.name || '아직 가입하지 않은 친구')}</p>
+      ${st.me.guess ? `<p class="wish">${st.me.guess === st.angel.name ? '맞혔어요! 눈치가 대단해요.' : `${esc(st.me.guess)}님으로 찍었는데, 아쉽게 빗나갔어요.`}</p>` : ''}
+    </section>
+    <section class="card"><h2>모두의 짝</h2>
+      <ul class="pairs">${pairs.map(p => `<li><b>${esc(p.giver)}</b><span class="arrow">→</span><b>${esc(p.target)}</b>
+        <small>단체방 이름: 익명의 ${esc(p.alias)}${p.guess ? ` · 추측 ${p.guess === angelOf(p.giver) ? '성공' : '실패'}` : ''}</small></li>`).join('')}</ul>
+    </section>
+    ${host ? `<button class="link" type="button" id="hideBtn">실수로 눌렀다면: 다시 숨기기</button>` : ''}`;
+  const h = $('#hideBtn');
+  if (h) h.onclick = async () => {
+    if (!h.dataset.armed) { h.dataset.armed = 1; h.textContent = '한 번 더 누르면 다시 비밀이 돼요'; return; }
+    try { await rpc('mn_reveal', { p_token: S.token, p_on: false }); await refreshState(); render(); toast('다시 숨겼어요.'); }
+    catch (er) { toast(errText(er)); }
+  };
+}
+
+/* ===== 시트 ===== */
+function openSheet(html) {
+  $('#sheet').innerHTML = `<button class="icon-btn x" type="button" id="sheetX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="grab"></div>${html}`;
+  $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
+  $('#sheetX').onclick = closeSheet;
+}
+function closeSheet() { $('#sheetWrap').hidden = true; if (chat.hidden) document.body.style.overflow = ''; }
+$('#sheetWrap').addEventListener('click', e => { if (e.target.id === 'sheetWrap') closeSheet(); });
+
+$('#openSettings').onclick = () => {
+  const st = S.st; if (!st) return;
+  const on = pushOK() && Notification.permission === 'granted' && store.get('mn.pushOn');
+  openSheet(`<h2>설정</h2>
+    <p class="label">아이디: ${esc(st.me.username)} · 단체방 이름: 익명의 ${esc(st.me.alias)}</p>
+    <div style="display:grid;gap:10px;margin-top:16px">
+      <button class="btn soft wide" type="button" id="sNotify">${on ? '알림이 켜져 있어요' : '알림 켜기'}</button>
+      <button class="btn ghost wide" type="button" id="sHome">홈 화면에 추가하는 법</button>
+      <button class="btn ghost wide" type="button" id="sDraw">진행자: 새로 추첨하기</button>
+      <button class="btn ghost wide" type="button" id="sOut">로그아웃</button>
+    </div>`);
+  $('#sNotify').onclick = () => on ? toast('이미 켜져 있어요.') : (pushOK() ? enablePush() : openNotifySheet());
+  $('#sHome').onclick = () => openNotifySheet();
+  $('#sDraw').onclick = () => { closeSheet(); $('#app').hidden = true; showDraw(); };
+  $('#sOut').onclick = () => signOut(false);
+};
+
+function openNotifySheet(welcome) {
+  const st = S.st;
+  const ios = isIOS(), stand = isStandalone();
+  openSheet(`<h2>${welcome ? `${esc(st.me.name)}님, 환영해요!` : '알림 받는 법'}</h2>
+    ${welcome ? `<p>이제 언제든 아이디로 들어올 수 있어요. 새 메시지와 편지가 오면 카톡처럼 알림을 받도록 설정해 두세요.</p>` : ''}
+    ${ios && !stand ? `<ol class="steps">
+      <li>사파리 아래쪽의 <b>공유 버튼</b>(네모에 위 화살표)을 눌러요.</li>
+      <li><b>홈 화면에 추가</b>를 눌러요.</li>
+      <li>홈 화면에 생긴 <b>마니또</b> 아이콘으로 앱을 열고, 같은 아이디로 로그인해요.</li>
+      <li>앱 안의 <b>알림 켜기</b>를 누르고 허용해요.</li></ol>
+      <p class="hint">아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요(iOS 16.4 이상).</p>`
+      : pushOK() ? `<p>아래 버튼을 누르고 '허용'을 고르면 돼요.</p><button class="btn wide" type="button" id="nOn">알림 켜기</button>`
+      : `<p>이 브라우저에서는 알림을 받을 수 없어요. 크롬이나 사파리(홈 화면 앱)로 열어 주세요.</p>`}
+    <button class="btn ghost wide" type="button" id="nLater" style="margin-top:10px">${welcome ? '시작하기' : '닫기'}</button>`);
+  const b = $('#nOn'); if (b) b.onclick = () => enablePush();
+  $('#nLater').onclick = closeSheet;
+}
+
+/* ===== 푸시 ===== */
+function b64u(s) {
+  const p = '='.repeat((4 - s.length % 4) % 4);
+  const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+async function swReg() {
+  if (!('serviceWorker' in navigator)) return null;
+  try { return await navigator.serviceWorker.register('sw.js'); } catch (e) { return null; }
+}
+async function saveSub(sub) {
+  const j = sub.toJSON();
+  await rpc('mn_push_save', { p_token: S.token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+}
+async function enablePush() {
+  if (!pushOK()) { openNotifySheet(); return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('알림을 허용하지 않았어요. 설정에서 바꿀 수 있어요.'); return; }
+    const reg = await swReg(); await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID) });
+    await saveSub(sub);
+    store.set('mn.pushOn', 1);
+    closeSheet(); toast('알림을 켰어요. 새 메시지와 편지가 오면 알려 드려요.');
+    if (S.tab === 'home') renderHome();
+  } catch (e) { toast('알림을 켜지 못했어요. 홈 화면 앱에서 다시 해 주세요.'); }
+}
+async function syncPush() {
+  const reg = await swReg();
+  if (!reg || !pushOK() || Notification.permission !== 'granted') return;
+  try { const sub = await reg.pushManager.getSubscription(); if (sub) { await saveSub(sub); store.set('mn.pushOn', 1); } } catch (e) {}
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open) go(e.data.open); });
+
+/* ===== 주소(#)로 바로 가기 ===== */
+function go(h) {
+  if (!S.st) return;
+  if (h.startsWith('#chat-')) { const k = h.slice(6); if (ROOM[k]) { closeSheet(); openChat(k); } }
+  else if (h === '#letters') { closeChat(); S.tab = 'letters'; render(); }
+  else if (h === '#reveal') { closeChat(); closeSheet(); S.tab = 'reveal'; render(); }
+}
+function routeHash() { const h = location.hash; if (h.startsWith('#chat-') || h === '#letters' || h === '#reveal') go(h); }
+
+/* ===== 주기적으로 새 소식 확인 ===== */
+setInterval(() => {
+  if (!S.token || !S.st || document.hidden) return;
+  if (S.chat) loadChat(false);
+  else if (Date.now() - S.lastState > 12000) {
+    refreshState().then(() => { if (S.tab === 'chats') renderChats(); });
+  }
+}, 2500);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !S.token || !S.st) return;
+  if (S.chat) loadChat(false);
+  refreshState().then(() => { if (!S.chat && (S.tab === 'chats' || S.tab === 'reveal')) render(); if (S.tab === 'letters') loadLetters(); });
+});
+
+/* ===== 시작 ===== */
+(function start() {
+  const tok = decode(location.hash);
+  if (tok) {
+    if (S.token) { toast('이미 로그인되어 있어요. 다른 쪽지로 가입하려면 로그아웃해 주세요.'); history.replaceState(null, '', location.pathname); enterApp(); return; }
+    showJoin(location.hash); return;
+  }
+  if (S.token) enterApp(); else showLanding();
+})();
+}
