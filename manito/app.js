@@ -478,8 +478,7 @@ function renderWaiting() {
       <p class="label">시작을 기다리는 중</p>
       <div class="seal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></div>
       <p class="name" style="font-size:clamp(30px,9vw,40px)">${left ? '아직 ' + left + '명이 안 왔어요' : '모두 들어왔어요'}</p>
-      <p class="wish">방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 모두 들어온 걸 확인하고 시작하면, 내가 몰래 챙길 사람이 나와요. 짝은 이미 비밀리에 정해져 있어요.</p>
-      <div class="row"><button class="btn" type="button" id="waitGroup">익명 단체방에서 기다리기</button></div>
+      <p class="wish">방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 모두 들어온 걸 확인하고 시작하면, 내가 몰래 챙길 사람이 나오고 익명 단체방·비밀 대화·편지가 한꺼번에 열려요. 몇 명만 있을 때 글을 쓰면 누군지 짐작되니까, 모두 같은 순간에 시작해요.</p>
     </section>
     <section class="card"><h2>들어온 사람</h2>
       <div class="prompts" style="margin-top:10px">${roster.map(r => `<span class="chip ${r.joined ? 'hot' : ''}">${esc(r.name)}${r.joined ? '' : ' (아직)'}</span>`).join('')}</div>
@@ -498,7 +497,6 @@ function renderWaiting() {
       </form>
     </section>
     ${notifyCardHTML()}`;
-  $('#waitGroup').onclick = () => openChat('group');
   const hi = $('#hostInv'); if (hi) hi.onclick = copyInvite;
   const sb = $('#startBtn');
   if (sb) sb.onclick = async () => {
@@ -578,7 +576,7 @@ function renderHome() {
 }
 
 const ROOM = {
-  group: st => ({ t: '익명 단체방', av: '단', cls: 'g', sub: `여기서 나는 '익명의 ${st.me.alias}'예요` }),
+  group: st => ({ t: '익명 단체방', av: '단', cls: 'g', sub: st.me.alias ? `여기서 나는 '익명의 ${st.me.alias}'예요` : '마니또가 시작되면 열려요' }),
   out: st => st.me.target ? ({ t: st.me.target, av: st.me.target.slice(0, 1), cls: 'o', sub: `${st.me.target}님은 내가 누군지 몰라요` }) : ({ t: '내가 챙길 친구', av: '?', cls: 'o', sub: '마니또가 시작되면 열려요' }),
   in: st => ({ t: st.game.revealed && st.angel.name ? st.angel.name + ' (비밀 친구)' : '비밀 친구', av: '?', cls: 'i', sub: st.game.revealed ? '공개됐어요! 나를 챙겨 준 친구예요' : '나를 챙기는 친구예요. 누군지는 공개되면 알 수 있어요' })
 };
@@ -586,7 +584,7 @@ function renderChats() {
   const st = S.st;
   const row = k => {
     const r = ROOM[k](st), info = st.rooms?.[k] || {}, last = info.last;
-    const locked = k !== 'group' && !st.game.started;
+    const locked = !st.game.started;
     const disabled = locked || (k === 'in' && !st.angel.joined);
     const prev = locked ? '마니또가 시작되면 열려요' : disabled ? '비밀 친구가 가입하면 열려요' : last ? (last.mine ? '나: ' : '') + last.body : '아직 대화가 없어요';
     return `<button class="room" type="button" data-room="${k}" ${disabled ? 'disabled' : ''}>
@@ -595,7 +593,7 @@ function renderChats() {
       <span class="room-m"><span>${last ? esc(ago(last.at)) : ''}</span>${info.unread ? `<span class="badge">${info.unread > 99 ? '99+' : info.unread}</span>` : ''}</span></button>`;
   };
   $('#main').innerHTML = `<div class="rooms">${row('group')}${row('out')}${row('in')}</div>
-    <p class="note">익명 단체방에서는 모두 동물이나 겨울 이름으로 보여요. 방장이 공개하면 모든 익명이 풀리니, 그날 웃으며 볼 수 있는 말로 나눠 주세요.</p>`;
+    <p class="note">${st.game.started ? '익명 단체방에서는 모두 겨울 이름표로 보여요. 이름표는 시작하는 순간 무작위로 나눠졌어요. 방장이 공개하면 모든 익명이 풀리니, 그날 웃으며 볼 수 있는 말로 나눠 주세요.' : '모든 방은 방장이 시작하는 순간 한꺼번에 열려요. 익명 이름표도 그때 무작위로 나눠 줘서, 가입 순서로는 누가 누군지 알 수 없어요.'}</p>`;
   $('#main').querySelectorAll('[data-room]').forEach(b => b.onclick = () => openChat(b.dataset.room));
 }
 
@@ -603,7 +601,7 @@ function renderChats() {
 const chat = $('#chat'), log = $('#chatLog'), input = $('#chatIn');
 function openChat(kind) {
   const st = S.st;
-  if (kind !== 'group' && !st.game.started) { toast(ERR.not_started); return; }
+  if (!st.game.started) { toast(ERR.not_started); return; }
   if (kind === 'in' && !st.angel.joined) { toast(ERR.no_angel); return; }
   S.chat = kind;
   const r = ROOM[kind](st);
@@ -863,7 +861,7 @@ $('#openSettings').onclick = () => {
   const st = S.st; if (!st) return;
   const on = pushOK() && Notification.permission === 'granted' && store.get('mn.pushOn');
   openSheet(`<h2>설정</h2>
-    <p class="label">아이디: ${esc(st.me.username)} · 단체방 이름: 익명의 ${esc(st.me.alias)}</p>
+    <p class="label">아이디: ${esc(st.me.username)}${st.me.alias ? ' · 단체방 이름: 익명의 ' + esc(st.me.alias) : ''}</p>
     <div style="display:grid;gap:10px;margin-top:16px">
       <button class="btn soft wide" type="button" id="sNotify">${on ? '알림이 켜져 있어요' : '알림 켜기'}</button>
       <button class="btn ghost wide" type="button" id="sHome">홈 화면에 추가하는 법</button>
