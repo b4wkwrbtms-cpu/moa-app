@@ -123,6 +123,61 @@ const S = {
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+const isKakao = () => /KAKAOTALK/i.test(navigator.userAgent);
+const isMobile = () => isIOS() || isAndroid();
+
+/* ===== 홈 화면에 추가 도우미 ===== */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.querySelectorAll('[data-install]').forEach(b => b.hidden = false); });
+window.addEventListener('appinstalled', () => { installEvt = null; toast('홈 화면에 마니또 앱을 추가했어요.'); });
+/* 카톡 안에서 열면 사파리·크롬으로 자동으로 넘긴다 (카톡 안에서는 홈 화면 추가·알림이 안 됨) */
+if (isKakao()) {
+  let jumped = false; try { jumped = sessionStorage.getItem('mn.kakaoJump') === '1'; sessionStorage.setItem('mn.kakaoJump', '1'); } catch (e) {}
+  if (!jumped) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+}
+const ICON_SHARE = '<svg viewBox="0 0 24 24" style="width:20px;height:20px;vertical-align:-4px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v9h12v-9"/></svg>';
+const ICON_MORE = '<svg viewBox="0 0 24 24" style="width:20px;height:20px;vertical-align:-4px"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>';
+const ICON_DOTS = '<svg viewBox="0 0 24 24" style="width:20px;height:20px;vertical-align:-4px"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg>';
+function installCardHTML() {
+  if (isStandalone() || !isMobile()) return '';
+  if (isKakao()) return `<div class="warn"><b>카톡 안에서는 홈 화면 추가와 알림이 안 돼요.</b><br>${isIOS() ? '오른쪽 아래 공유 버튼' : '오른쪽 위 ' + ICON_DOTS + ' 버튼'}을 누르고 <b>다른 브라우저로 열기</b>(사파리·크롬)를 골라 주세요.</div>`;
+  return `<div class="warn"><b>${isIOS() ? '아이폰은 먼저 홈 화면에 추가하세요.' : '홈 화면에 앱으로 추가해 두세요.'}</b><br>${isIOS() ? '홈 화면 앱에서 가입하면 다시 로그인할 필요가 없고, 카톡처럼 알림도 와요.' : '앱처럼 바로 열리고, 카톡처럼 알림도 와요.'}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn small" type="button" data-install ${installEvt ? '' : 'hidden'}>홈 화면에 앱 설치</button>
+      <button class="btn small ghost" type="button" data-howto>추가하는 법 보기</button></div></div>`;
+}
+function bindInstall(root) {
+  (root || document).querySelectorAll('[data-install]').forEach(b => b.onclick = doInstall);
+  (root || document).querySelectorAll('[data-howto]').forEach(b => b.onclick = () => openInstallSheet());
+}
+async function doInstall() {
+  if (!installEvt) { openInstallSheet(); return; }
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; document.querySelectorAll('[data-install]').forEach(b => b.hidden = true);
+}
+function openInstallSheet() {
+  let body;
+  if (isIOS()) {
+    body = `<ol class="steps">
+      <li>사파리 아래쪽의 <b>공유 버튼</b> ${ICON_SHARE} 을 눌러요. 공유 버튼이 안 보이면(iOS 26) 아래쪽 <b>${ICON_MORE} 버튼</b>을 먼저 누르면 <b>공유</b>가 나와요.</li>
+      <li>목록을 아래로 내려 <b>홈 화면에 추가</b>를 눌러요. '웹 앱으로 열기'가 보이면 켠 그대로 두세요.</li>
+      <li>오른쪽 위 <b>추가</b>를 누르면 홈 화면에 빨간 봉투 아이콘이 생겨요.</li>
+      <li>그 아이콘으로 앱을 열고 <b>가입하거나 로그인</b>해요. 그다음 <b>알림 켜기</b>를 누르고 허용하면 끝이에요.</li></ol>
+      <p class="hint">'홈 화면에 추가'가 안 보이면 공유 목록 맨 아래 '작업 편집'에서 추가할 수 있어요. 아이폰 알림은 iOS 16.4 이상에서 돼요.</p>`;
+  } else {
+    body = `${installEvt ? `<button class="btn wide" type="button" data-install>지금 홈 화면에 설치하기</button><p class="hint" style="margin:8px 0 14px">버튼이 안 되면 아래 방법으로 해 주세요.</p>` : ''}
+      <ol class="steps">
+      <li><b>크롬</b>: 오른쪽 위 ${ICON_DOTS} 버튼을 누르고 <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요.</li>
+      <li><b>설치</b>(또는 추가)를 누르면 홈 화면에 빨간 봉투 아이콘이 생겨요.</li>
+      <li><b>삼성 인터넷</b>이라면 아래쪽 ≡ 메뉴 → <b>현재 페이지 추가</b> → <b>홈 화면</b>을 눌러요.</li>
+      <li>홈 화면 아이콘으로 열고 <b>알림 켜기</b>를 누르면 카톡처럼 알림이 와요.</li></ol>`;
+  }
+  openSheet(`<h2>홈 화면에 추가하는 법</h2>${body}<button class="btn ghost wide" type="button" id="instClose" style="margin-top:10px">닫기</button>`);
+  bindInstall($('#sheet'));
+  $('#instClose').onclick = closeSheet;
+}
 
 /* ===== 로그인 전 화면 ===== */
 const ENV_SVG = `<svg class="env" viewBox="0 0 320 220" aria-hidden="true">
@@ -139,7 +194,7 @@ function authShell(inner, sub) {
   $('#auth').hidden = false; $('#app').hidden = true; $('#boot').hidden = true;
 }
 function showLanding() {
-  authShell(`
+  authShell(`${installCardHTML()}
     <button class="btn wide" id="goSign" type="button">가입하기</button>
     <button class="btn ghost wide" id="goLogin" type="button">아이디로 로그인</button>
     <button class="btn soft wide" id="goCreate" type="button">방장: 새 마니또 방 만들기</button>
@@ -149,6 +204,7 @@ function showLanding() {
   $('#goLogin').onclick = () => showLogin();
   $('#goCreate').onclick = () => showCreate();
   $('#goJoin').onclick = () => showJoin();
+  bindInstall($('#auth'));
 }
 
 /* ===== 가입: 방 코드 + 아이디 → 내 이름 고르기 ===== */
@@ -255,7 +311,7 @@ function showCreate() {
 }
 function inviteText(st) {
   const d = korDate(st.game.reveal_date), b = st.game.budget;
-  return `[마니또] 우리 마니또 시작해요!\n1. 아래 주소를 열고 '가입하기'를 눌러요.\n${APP_URL}\n2. 방 코드 ${st.game.code} 를 넣고 아이디·비밀번호를 만들어요.\n3. 목록에서 꼭 내 이름을 골라요.\n4. 모두 들어오면 방장이 시작을 눌러요. 그때 내가 몰래 챙길 사람이 나와요.\n\n아이폰은 사파리 공유 버튼 → '홈 화면에 추가'를 하면 카톡처럼 알림이 와요.` +
+  return `[마니또] 우리 마니또 시작해요!\n1. 아래 주소를 열고 '가입하기'를 눌러요.\n${APP_URL}\n2. 방 코드 ${st.game.code} 를 넣고 아이디·비밀번호를 만들어요.\n3. 목록에서 꼭 내 이름을 골라요.\n4. 모두 들어오면 방장이 시작을 눌러요. 그때 내가 몰래 챙길 사람이 나와요.\n\n카톡에서 주소를 누르면 사파리·크롬으로 넘어가요. 앱 첫 화면의 '홈 화면에 추가' 안내대로 하면 앱처럼 쓰고 카톡처럼 알림도 와요. (아이폰은 홈 화면에 먼저 추가한 뒤 그 아이콘에서 가입하면 편해요)` +
     (d ? `\n공개 예정일: ${d} (방장이 공개 버튼을 누르면 공개돼요)` : '') + (b ? `\n선물 예산: ${b}` : '');
 }
 async function copyInvite() {
@@ -416,7 +472,7 @@ function notifyCardHTML() {
 }
 function bindNotifyBtn() {
   const b = $('#notifyBtn'); if (!b) return;
-  b.onclick = () => pushOK() ? enablePush() : openNotifySheet();
+  b.onclick = () => pushOK() ? enablePush() : (isMobile() && !isStandalone() ? openInstallSheet() : openNotifySheet());
 }
 
 function renderWaiting() {
@@ -820,7 +876,7 @@ $('#openSettings').onclick = () => {
       <button class="btn ghost wide" type="button" id="sOut">로그아웃</button>
     </div>`);
   $('#sNotify').onclick = () => on ? toast('이미 켜져 있어요.') : (pushOK() ? enablePush() : openNotifySheet());
-  $('#sHome').onclick = () => openNotifySheet();
+  $('#sHome').onclick = () => openInstallSheet();
   $('#sDraw').onclick = () => { closeSheet(); $('#app').hidden = true; showCreate(); };
   $('#sOut').onclick = () => signOut(false);
 };
@@ -830,16 +886,12 @@ function openNotifySheet(welcome) {
   const ios = isIOS(), stand = isStandalone();
   openSheet(`<h2>${welcome ? `${esc(st.me.name)}님, 환영해요!` : '알림 받는 법'}</h2>
     ${welcome ? `<p>이제 언제든 아이디로 들어올 수 있어요. 새 메시지와 편지가 오면 카톡처럼 알림을 받도록 설정해 두세요.</p>` : ''}
-    ${ios && !stand ? `<ol class="steps">
-      <li>사파리 아래쪽의 <b>공유 버튼</b>(네모에 위 화살표)을 눌러요.</li>
-      <li><b>홈 화면에 추가</b>를 눌러요.</li>
-      <li>홈 화면에 생긴 <b>마니또</b> 아이콘으로 앱을 열고, 같은 아이디로 로그인해요.</li>
-      <li>앱 안의 <b>알림 켜기</b>를 누르고 허용해요.</li></ol>
-      <p class="hint">아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요(iOS 16.4 이상).</p>`
+    ${(ios || isAndroid()) && !stand ? `<p>${ios ? '아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요.' : '홈 화면에 앱으로 추가하면 더 편해요.'}</p><button class="btn wide" type="button" id="nHow">홈 화면에 추가하는 법</button>`
       : pushOK() ? `<p>아래 버튼을 누르고 '허용'을 고르면 돼요.</p><button class="btn wide" type="button" id="nOn">알림 켜기</button>`
       : `<p>이 브라우저에서는 알림을 받을 수 없어요. 크롬이나 사파리(홈 화면 앱)로 열어 주세요.</p>`}
     <button class="btn ghost wide" type="button" id="nLater" style="margin-top:10px">${welcome ? '시작하기' : '닫기'}</button>`);
   const b = $('#nOn'); if (b) b.onclick = () => enablePush();
+  const hw = $('#nHow'); if (hw) hw.onclick = () => openInstallSheet();
   $('#nLater').onclick = closeSheet;
 }
 
