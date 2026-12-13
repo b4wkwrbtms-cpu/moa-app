@@ -30,6 +30,11 @@ const ERR = {
   slow_down: '잠깐만요, 조금 천천히 보내 주세요.',
   revealed: '이미 공개됐어요.',
   not_host: '공개는 방장만 할 수 있어요.',
+  bad_room: '방 코드가 맞지 않아요. 방장에게 받은 6자리 숫자를 확인해 주세요.',
+  bad_name: '목록에 없는 이름이에요.',
+  bad_names: '이름을 3명 이상, 30자 이내로 적어 주세요.',
+  dup_names: '같은 이름이 있어요. 구별되게 바꿔 주세요.',
+  bad_host: '방장 이름을 목록에서 골라 주세요.',
   login: '다시 로그인해 주세요.',
   network: '인터넷 연결을 확인해 주세요.'
 };
@@ -134,13 +139,140 @@ function authShell(inner, sub) {
 }
 function showLanding() {
   authShell(`
-    <button class="btn wide" id="goJoin" type="button">받은 쪽지 코드로 가입하기</button>
+    <button class="btn wide" id="goSign" type="button">가입하기</button>
     <button class="btn ghost wide" id="goLogin" type="button">아이디로 로그인</button>
-    <button class="link" id="goDraw" type="button">진행자: 새로 추첨하기</button>`);
-  $('#goJoin').onclick = () => showJoin();
+    <button class="btn soft wide" id="goCreate" type="button">방장: 새 마니또 방 만들기</button>
+    <button class="link" id="goJoin" type="button">예전에 받은 쪽지 코드가 있어요</button>`,
+    '방장에게 받은 방 코드로 가입하고 내 이름을 고르면, 내가 몰래 챙길 사람이 나와요.');
+  $('#goSign').onclick = () => showSignup();
   $('#goLogin').onclick = () => showLogin();
-  $('#goDraw').onclick = () => showDraw();
+  $('#goCreate').onclick = () => showCreate();
+  $('#goJoin').onclick = () => showJoin();
 }
+
+/* ===== 가입: 방 코드 + 아이디 → 내 이름 고르기 ===== */
+function showSignup(msg, keep) {
+  const k = keep || {};
+  authShell(`<h2>가입하기</h2>
+    <form id="sForm">
+      <label class="field"><span>방 코드 (방장에게 받은 6자리 숫자)</span><input class="input" id="scode" inputmode="numeric" maxlength="6" autocomplete="off" value="${esc(k.code || '')}" required></label>
+      <label class="field"><span>아이디 (영문 소문자·숫자 3~20자)</span><input class="input" id="sid" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(k.id || '')}" required></label>
+      <label class="field"><span>비밀번호 (4자 이상)</span><input class="input" id="spw" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>비밀번호 한 번 더</span><input class="input" id="spw2" type="password" autocomplete="new-password" required></label>
+      <button class="btn wide" type="submit">다음: 내 이름 고르기</button>
+      <p class="err" id="serr">${esc(msg || '')}</p>
+    </form>
+    <button class="link" id="back" type="button">처음으로</button>`, '아이디와 비밀번호는 다음에 들어올 때 써요. 메모해 두세요.');
+  $('#back').onclick = showLanding;
+  $('#sForm').onsubmit = async e => {
+    e.preventDefault();
+    const code = $('#scode').value.replace(/\D/g, ''), id = $('#sid').value.trim().toLowerCase(), pw = $('#spw').value;
+    const err = $('#serr'); err.textContent = '';
+    if (code.length !== 6) { err.textContent = ERR.bad_room; return; }
+    if (!/^[a-z0-9_]{3,20}$/.test(id)) { err.textContent = ERR.bad_id; return; }
+    if (pw.length < 4) { err.textContent = ERR.bad_pw; return; }
+    if (pw !== $('#spw2').value) { err.textContent = '두 비밀번호가 서로 달라요.'; return; }
+    const b = e.target.querySelector('[type=submit]'); b.disabled = true;
+    try { const room = await rpc('mn_room', { p_code: code }); showPickName({ code, id, pw }, room); }
+    catch (er) { err.textContent = errText(er); b.disabled = false; }
+  };
+}
+function showPickName(acc, room) {
+  const names = room.names || [];
+  authShell(`<h2>내 이름 고르기</h2>
+    <p class="hint" style="margin:0 0 12px">꼭 <b>내 이름</b>을 골라 주세요. 다른 사람 이름을 고르면 그 사람의 비밀이 보이고, 한 번 고르면 바꿀 수 없어요.</p>
+    <div class="pick" id="pick">${names.map(n => `<button type="button" class="btn ${n.taken ? 'ghost' : 'soft'} wide" data-n="${esc(n.name)}" ${n.taken ? 'disabled' : ''}>${esc(n.name)}${n.taken ? ' (가입함)' : ''}</button>`).join('')}</div>
+    <div id="pickOk" hidden></div>
+    <p class="err" id="perr"></p>
+    <button class="link" id="back" type="button">뒤로</button>`, `${room.host ? room.host + '님의 마니또 방이에요.' : '마니또 방이에요.'}${room.budget ? ' 선물 예산은 ' + room.budget + '.' : ''}`);
+  $('#back').onclick = () => showSignup('', { code: acc.code, id: acc.id });
+  $('#pick').onclick = e => {
+    const n = e.target.closest('[data-n]')?.dataset.n; if (!n) return;
+    $('#pick').hidden = true;
+    const ok = $('#pickOk'); ok.hidden = false;
+    ok.innerHTML = `<div class="who-slip"><p class="label">이 이름으로 가입해요</p><b>${esc(n)}</b>님이 맞나요?</div>
+      <button class="btn wide" type="button" id="yes">네, 제가 ${esc(n)}예요</button>
+      <button class="btn ghost wide" type="button" id="no" style="margin-top:8px">다시 고를래요</button>`;
+    $('#no').onclick = () => { ok.hidden = true; $('#pick').hidden = false; };
+    $('#yes').onclick = async () => {
+      $('#yes').disabled = true;
+      try {
+        const r = await rpc('mn_register_pick', { p_code: acc.code, p_name: n, p_username: acc.id, p_password: acc.pw });
+        store.set('mn.onboard', 1); signIn(r.token);
+      } catch (er) {
+        if (er.message === 'id_taken' || er.message === 'bad_id' || er.message === 'bad_pw') { showSignup(errText(er), { code: acc.code }); return; }
+        $('#perr').textContent = errText(er);
+        if (er.message === 'name_taken') { try { showPickName(acc, await rpc('mn_room', { p_code: acc.code })); $('#perr').textContent = '그 이름은 방금 다른 사람이 가입했어요.'; } catch (e2) {} }
+        else $('#yes').disabled = false;
+      }
+    };
+  };
+}
+
+/* ===== 방장: 방 만들기 (추첨은 서버가 비밀리에) ===== */
+function showCreate() {
+  const D = store.get('mn.create') || { names: ['곽준영', '유엘이', '성준이', '이재민', '정다니엘', '정훈형제'], date: plusDays(14), budget: '1만 원', host: '곽준영' };
+  const save = () => store.set('mn.create', D);
+  const render = () => {
+    const valid = D.names.map(n => n.trim()).filter(Boolean);
+    authShell(`<h2>새 마니또 방 만들기</h2>
+      <p class="hint" style="margin:0 0 6px">추첨은 서버가 비밀리에 해요. 방장도 누가 누구를 챙기는지 볼 수 없어요. 한 사람이 다음 사람을 챙기는 한 줄 고리라서, 자기 자신이나 서로를 뽑지 않아요.</p>
+      <div class="names" id="names">${D.names.map((n, i) => `<div class="nm"><input class="input" data-i="${i}" value="${esc(n)}" aria-label="${i + 1}번째 이름"><button class="x2" type="button" data-del="${i}" aria-label="삭제">×</button></div>`).join('')}</div>
+      <button class="btn ghost wide" id="add" type="button">사람 추가</button>
+      <div class="grid2" style="margin-top:14px">
+        <label class="field"><span>공개 예정일</span><input class="input" type="date" id="ddate" value="${esc(D.date)}"></label>
+        <label class="field"><span>선물 예산</span><input class="input" id="dbud" value="${esc(D.budget)}"></label>
+      </div>
+      <label class="field"><span>방장 (나) — 공개 버튼을 누를 사람</span><select class="input" id="dhost">${valid.map(n => `<option ${n === D.host ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label class="field"><span>내 아이디 (영문 소문자·숫자 3~20자)</span><input class="input" id="cid" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>비밀번호 (4자 이상)</span><input class="input" id="cpw" type="password" autocomplete="new-password"></label>
+      <button class="btn wide" id="doCreate" type="button">방 만들고 비밀 추첨하기</button>
+      <p class="err" id="derr"></p>
+      <button class="link" id="back" type="button">처음으로</button>`, '방을 만들면 6자리 방 코드가 나와요. 단톡방에 앱 주소와 함께 올리면 돼요.');
+    $('#names').oninput = e => { const i = e.target.dataset.i; if (i != null) { D.names[+i] = e.target.value; save(); } };
+    $('#names').onchange = () => render();
+    $('#names').onclick = e => { const i = e.target.dataset.del; if (i != null) { D.names.splice(+i, 1); save(); render(); } };
+    $('#add').onclick = () => { D.names.push(''); save(); render(); const ins = document.querySelectorAll('#names input'); ins[ins.length - 1].focus(); };
+    $('#ddate').onchange = e => { D.date = e.target.value; save(); };
+    $('#dbud').oninput = e => { D.budget = e.target.value; save(); };
+    $('#dhost').onchange = e => { D.host = e.target.value; save(); };
+    $('#doCreate').onclick = async e => {
+      const b = e.currentTarget, err = $('#derr'); err.textContent = '';
+      const names = D.names.map(n => n.trim()).filter(Boolean);
+      if (names.length < 3) { err.textContent = ERR.bad_names; return; }
+      if (new Set(names).size !== names.length) { err.textContent = ERR.dup_names; return; }
+      const host = $('#dhost').value;
+      b.disabled = true;
+      try {
+        const r = await rpc('mn_create_game', { p_names: names, p_date: D.date || '', p_budget: (D.budget || '').trim(), p_host: host, p_username: $('#cid').value, p_password: $('#cpw').value });
+        store.set('mn.newRoom', 1); signIn(r.token);
+      } catch (er) { err.textContent = errText(er); b.disabled = false; }
+    };
+    $('#back').onclick = () => S.token ? enterApp() : showLanding();
+  };
+  render();
+}
+function inviteText(st) {
+  const d = korDate(st.game.reveal_date), b = st.game.budget;
+  return `[마니또] 우리 마니또 시작해요!\n1. 아래 주소를 열고 '가입하기'를 눌러요.\n${APP_URL}\n2. 방 코드 ${st.game.code} 를 넣고 아이디·비밀번호를 만들어요.\n3. 목록에서 꼭 내 이름을 고르면, 내가 몰래 챙길 사람이 나와요.\n\n아이폰은 사파리 공유 버튼 → '홈 화면에 추가'를 하면 카톡처럼 알림이 와요.` +
+    (d ? `\n공개 예정일: ${d} (방장이 공개 버튼을 누르면 공개돼요)` : '') + (b ? `\n선물 예산: ${b}` : '');
+}
+async function copyInvite() {
+  const t = inviteText(S.st);
+  try { await navigator.clipboard.writeText(t); toast('안내 메시지를 복사했어요. 단톡방에 붙여 넣으세요.'); }
+  catch (e) { openSheet(`<h2>안내 메시지</h2><p class="hint">아래 글을 길게 눌러 복사하세요.</p><textarea class="copybox" readonly>${esc(t)}</textarea>`); }
+}
+function openRoomSheet() {
+  const st = S.st;
+  openSheet(`<h2>방을 만들었어요!</h2>
+    <p>방 코드는 <b class="disp" style="font-size:30px;color:var(--red);letter-spacing:2px">${esc(st.game.code)}</b> 예요.</p>
+    <p class="label">단톡방에 앱 주소와 방 코드를 올려 주세요. 친구들은 가입하고 자기 이름만 고르면 돼요. 추첨 결과는 방장도 볼 수 없어요.</p>
+    <button class="btn wide" type="button" id="cpInv" style="margin-top:14px">단톡방 안내 메시지 복사</button>
+    <button class="btn ghost wide" type="button" id="rLater" style="margin-top:8px">시작하기</button>`);
+  $('#cpInv').onclick = copyInvite;
+  $('#rLater').onclick = closeSheet;
+}
+
 function showLogin(msg) {
   authShell(`<h2>로그인</h2>
     <form id="loginForm">
@@ -210,71 +342,6 @@ function showJoin(prefill) {
   };
 }
 
-/* ===== 진행자 추첨 ===== */
-function showDraw() {
-  const D = store.get('mn.draw') || { names: ['곽준영', '유엘이', '성준이', '이재민', '정다니엘', '정훈형제'], date: plusDays(14), budget: '1만 원', host: '곽준영', slips: null, sent: {} };
-  const save = () => store.set('mn.draw', D);
-  const msg = s => {
-    const d = korDate(D.date), b = (D.budget || '').trim();
-    return `[마니또] ${s.n}님 전용 쪽지예요.\n아래 링크로 들어가서 가입하면 ${s.n}님이 챙길 사람이 나오고, 익명 대화와 편지를 주고받을 수 있어요. 다른 사람에게 보여 주지 마세요!\n${APP_URL}#${s.token}\n\n링크가 안 열리면 앱에서 '받은 쪽지 코드로 가입하기'를 누르고 이 메시지를 통째로 붙여 넣으세요.\n코드: ${s.token}` +
-      (d ? `\n\n공개 예정일: ${d} (방장이 공개 버튼을 누르면 공개돼요)` : '') + (b ? `\n선물 예산: ${b}` : '');
-  };
-  const render = () => {
-    if (!D.slips) {
-      authShell(`<h2>새로 추첨하기</h2>
-        <p class="hint" style="margin:0 0 6px">한 사람이 다음 사람을 챙기는 한 줄 고리로 뽑아요. 자기 자신이나 서로를 뽑지 않아요.</p>
-        <div class="names" id="names">${D.names.map((n, i) => `<div class="nm"><input class="input" data-i="${i}" value="${esc(n)}" aria-label="${i + 1}번째 이름"><button class="x2" type="button" data-del="${i}" aria-label="삭제">×</button></div>`).join('')}</div>
-        <button class="btn ghost wide" id="add" type="button">사람 추가</button>
-        <div class="grid2" style="margin-top:14px">
-          <label class="field"><span>공개 예정일</span><input class="input" type="date" id="ddate" value="${esc(D.date)}"></label>
-          <label class="field"><span>선물 예산</span><input class="input" id="dbud" value="${esc(D.budget)}"></label>
-        </div>
-        <label class="field"><span>방장 (공개 버튼을 누를 사람)</span><select class="input" id="dhost">${D.names.filter(n => n.trim()).map(n => `<option ${n === D.host ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-        <button class="btn wide" id="doDraw" type="button">비밀 추첨하기</button>
-        <p class="err" id="derr"></p>
-        <button class="link" id="back" type="button">처음으로</button>`, '이 화면은 진행자만 써요. 결과는 각자 쪽지 안에만 들어 있어요.');
-      $('#names').oninput = e => { const i = e.target.dataset.i; if (i != null) { D.names[+i] = e.target.value; save(); } };
-      $('#names').onclick = e => { const i = e.target.dataset.del; if (i != null) { D.names.splice(+i, 1); save(); render(); } };
-      $('#add').onclick = () => { D.names.push(''); save(); render(); };
-      $('#ddate').onchange = e => { D.date = e.target.value; save(); };
-      $('#dbud').oninput = e => { D.budget = e.target.value; save(); };
-      $('#dhost').onchange = e => { D.host = e.target.value; save(); };
-      $('#doDraw').onclick = () => {
-        const names = D.names.map(n => n.trim()).filter(Boolean);
-        if (names.length < 3) { $('#derr').textContent = '세 명 이상이어야 추첨할 수 있어요.'; return; }
-        if (new Set(names).size !== names.length) { $('#derr').textContent = '같은 이름이 있어요. 구별되게 바꿔 주세요.'; return; }
-        const p = cycle(names.length);
-        const g = 'g' + hex(crypto.getRandomValues(new Uint8Array(4)));
-        D.names = names;
-        const host = names.includes(D.host) ? D.host : names[0]; D.host = host;
-        D.slips = names.map((n, i) => ({ n, token: encode(Object.assign({ n, t: names[p[i]], d: D.date || '', b: (D.budget || '').trim(), g }, n === host ? { h: 1 } : {})) }));
-        D.sent = {}; save(); render(); toast('추첨을 마쳤어요. 결과는 각자 쪽지에만 들어 있어요.');
-      };
-    } else {
-      authShell(`<h2>쪽지 보내기</h2>
-        <p class="warn">각 사람에게 <b>1:1 카톡</b>으로만 보내 주세요. 다른 사람 링크를 열면 그 사람 결과가 보여요.</p>
-        <div class="slips" id="slips">${D.slips.map((s, i) => `<div class="sl ${D.sent[i] ? 'done' : ''}"><b>${esc(s.n)}</b><button class="btn small" type="button" data-copy="${i}">메시지 복사</button><label class="sent"><input type="checkbox" data-sent="${i}" ${D.sent[i] ? 'checked' : ''}>보냄</label></div>`).join('')}</div>
-        <textarea class="copybox" id="copybox" hidden readonly aria-label="복사할 메시지"></textarea>
-        <button class="btn ghost wide" id="redo" type="button">처음부터 다시 뽑기</button>
-        <button class="link" id="back" type="button">처음으로</button>`, '메시지를 받은 사람은 링크로 들어와 가입해요.');
-      $('#slips').onclick = async e => {
-        const i = e.target.dataset.copy; if (i == null) return;
-        const s = D.slips[+i], text = msg(s), box = $('#copybox');
-        try { await navigator.clipboard.writeText(text); box.hidden = true; toast(s.n + '님 메시지를 복사했어요.'); }
-        catch (er) { box.hidden = false; box.value = text; box.focus(); box.select(); toast('아래 글을 길게 눌러 복사하세요.'); }
-      };
-      $('#slips').onchange = e => { const i = e.target.dataset.sent; if (i == null) return; D.sent[i] = e.target.checked; save(); e.target.closest('.sl').classList.toggle('done', e.target.checked); };
-      $('#redo').onclick = e => {
-        const b = e.currentTarget;
-        if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = '한 번 더 누르면 보낸 쪽지가 모두 무효가 돼요'; setTimeout(() => { delete b.dataset.armed; b.textContent = '처음부터 다시 뽑기'; }, 4000); return; }
-        D.slips = null; D.sent = {}; save(); render();
-      };
-    }
-    $('#back').onclick = () => S.token ? enterApp() : showLanding();
-  };
-  render();
-}
-
 /* ===== 로그인 후 ===== */
 function signIn(token) {
   S.token = token; store.set('mn.token', token);
@@ -291,10 +358,11 @@ async function enterApp() {
   $('#auth').hidden = true; $('#boot').hidden = true; $('#app').hidden = false;
   await refreshState();
   if (!S.st) return;
-  render();
+  render(); window.scrollTo(0, 0);
   syncPush();
   routeHash();
-  if (store.get('mn.onboard')) { store.set('mn.onboard', null); openNotifySheet(true); }
+  if (store.get('mn.newRoom')) { store.set('mn.newRoom', null); openRoomSheet(); }
+  else if (store.get('mn.onboard')) { store.set('mn.onboard', null); openNotifySheet(true); }
 }
 async function refreshState() {
   try {
@@ -381,6 +449,9 @@ function renderHome() {
       ${st.game.revealed ? '' : `<label class="field" style="margin:14px 0 0"><span>내 비밀 친구는 누구일까? (공개되면 맞혔는지 알려 드려요)</span>
         <select class="input" id="guess"><option value="">아직 모르겠어요</option>${others.map(n => `<option ${me.guess === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`}
     </section>
+    ${st.me.is_host && st.game.code ? `<section class="card"><h2>방장 메뉴</h2>
+      <p class="label">방 코드 <b style="color:var(--red);font-size:18px;letter-spacing:1px">${esc(st.game.code)}</b> · 지금 ${st.game.members}명 가입 (전체 ${(st.roster || []).length}명)</p>
+      <div class="row"><button class="btn soft" type="button" id="hostInv">단톡방 안내 메시지 복사</button></div></section>` : ''}
     ${notifyCardHTML()}
     <details class="card"><summary>몰래 미션 보기</summary><ul class="missions">${MISSIONS.map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>`;
   $('#peek').onclick = () => { S.peek = !S.peek; renderHome(); };
@@ -396,6 +467,7 @@ function renderHome() {
     try { await rpc('mn_guess', { p_token: S.token, p_name: g.value }); S.st.me.guess = g.value || null; toast(g.value ? g.value + '님으로 찍어 두었어요.' : '추측을 지웠어요.'); }
     catch (er) { toast(errText(er)); }
   };
+  const hi = $('#hostInv'); if (hi) hi.onclick = copyInvite;
   bindNotifyBtn();
 }
 
@@ -630,6 +702,7 @@ function renderReveal() {
       ${dd != null ? `<p class="count">${dd > 0 ? 'D-' + dd : '곧!'}</p>` : ''}
       <p>방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 공개 버튼을 누르면 이 화면에 모든 짝이 나타나고, 익명 단체방의 이름표가 풀리고, 봉인 편지가 열려요. 날짜가 돼도 저절로 열리지 않아요.</p>
       <p class="label">지금 ${st.game.members}명이 가입했어요.${st.me.guess ? ` 내 추측: ${esc(st.me.guess)}` : ''}</p>
+      ${(st.roster || []).length ? `<div class="prompts" style="margin-top:12px">${st.roster.map(r => `<span class="chip ${r.joined ? 'hot' : ''}">${esc(r.name)}${r.joined ? '' : ' (아직)'}</span>`).join('')}</div>` : ''}
     </section>
     ${host ? `<section class="card"><h2>방장 공개 버튼</h2>
       <p class="label">모두 모였을 때 누르세요. 누르는 순간 모두에게 알림이 가요.</p>
@@ -683,12 +756,12 @@ $('#openSettings').onclick = () => {
     <div style="display:grid;gap:10px;margin-top:16px">
       <button class="btn soft wide" type="button" id="sNotify">${on ? '알림이 켜져 있어요' : '알림 켜기'}</button>
       <button class="btn ghost wide" type="button" id="sHome">홈 화면에 추가하는 법</button>
-      <button class="btn ghost wide" type="button" id="sDraw">진행자: 새로 추첨하기</button>
+      <button class="btn ghost wide" type="button" id="sDraw">새 마니또 방 만들기 (새 아이디로)</button>
       <button class="btn ghost wide" type="button" id="sOut">로그아웃</button>
     </div>`);
   $('#sNotify').onclick = () => on ? toast('이미 켜져 있어요.') : (pushOK() ? enablePush() : openNotifySheet());
   $('#sHome').onclick = () => openNotifySheet();
-  $('#sDraw').onclick = () => { closeSheet(); $('#app').hidden = true; showDraw(); };
+  $('#sDraw').onclick = () => { closeSheet(); $('#app').hidden = true; showCreate(); };
   $('#sOut').onclick = () => signOut(false);
 };
 
