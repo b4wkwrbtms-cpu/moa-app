@@ -180,14 +180,33 @@ function openInstallSheet() {
 }
 
 /* ===== 로그인 전 화면 ===== */
-const ENV_SVG = `<svg class="env" viewBox="0 0 220 150" aria-hidden="true" style="stroke:#c9a86a;stroke-width:1.3">
-  <rect x="6" y="20" width="208" height="124" rx="8" fill="rgba(255,255,255,.03)"/>
-  <path d="M6 30 L110 98 L214 30" fill="none"/>
-  <path d="M6 140 L84 82 M214 140 L136 82" fill="none" opacity=".55"/>
-  <circle cx="110" cy="96" r="17" fill="#8e2034" stroke="#c9a86a"/>
-  <path d="M110 86.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="#f0d39b" stroke="none"/>
-  <path d="M30 8l1.2 2.6 2.8.4-2 2 .5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-2 2.8-.4z" fill="#c9a86a" stroke="none" opacity=".7"/>
-  <path d="M192 4l.9 1.9 2 .3-1.5 1.4.4 2-1.8-.9-1.8.9.4-2-1.5-1.4 2-.3z" fill="#c9a86a" stroke="none" opacity=".5"/></svg>`;
+const ENV_SVG = `<div class="candles" aria-hidden="true">
+    <i class="candle" style="left:7%;top:46px;animation-delay:-1s"></i>
+    <i class="candle" style="left:5%;top:215px;animation-delay:-3s"></i>
+    <i class="candle" style="right:8%;top:52px;animation-delay:-2s"></i>
+    <i class="candle" style="right:5%;top:228px;animation-delay:-4.5s"></i>
+    <i class="candle" style="left:30%;top:168px;animation-delay:-5s;opacity:.6"></i></div>
+  <svg class="env" viewBox="0 0 400 210" aria-hidden="true" style="stroke:none">
+    <defs><linearGradient id="cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2140"/><stop offset="1" stop-color="#0e1120"/></linearGradient>
+      <radialGradient id="mg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff3cf" stop-opacity=".55"/><stop offset="1" stop-color="#fff3cf" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="318" cy="44" r="46" fill="url(#mg)"/>
+    <path d="M330 22a24 24 0 1 0 6 40 20 20 0 1 1-6-40z" fill="#f4e6bf"/>
+    <g fill="url(#cs)" stroke="rgba(216,180,106,.35)" stroke-width="1">
+      <path d="M0 210 V170 Q60 150 120 166 T240 160 T400 168 V210 Z"/>
+      <path d="M92 210 V120 h16 V96 l-8-26 l-8 26 v24 h-0 z"/>
+      <path d="M128 210 V104 h22 V74 l-11-34 l-11 34 v30 z"/>
+      <path d="M160 210 V128 h80 V210 z"/>
+      <path d="M176 128 V92 h18 V66 l-9-30 l-9 30 v26 z"/>
+      <path d="M206 128 V84 h26 V50 l-13-42 l-13 42 v34 z"/>
+      <path d="M250 210 V112 h20 V86 l-10-30 l-10 30 v26 z"/>
+      <path d="M284 210 V132 h14 V112 l-7-20 l-7 20 v20 z"/>
+    </g>
+    <g fill="#f6c86a">
+      <rect x="136" y="116" width="5" height="8" rx="2"/><rect x="214" y="98" width="5" height="9" rx="2.5"/><rect x="223" y="98" width="5" height="9" rx="2.5"/>
+      <rect x="183" y="104" width="4" height="7" rx="2"/><rect x="257" y="124" width="5" height="8" rx="2"/><rect x="98" y="132" width="4" height="7" rx="2"/>
+      <rect x="176" y="146" width="6" height="9" rx="3" opacity=".8"/><rect x="196" y="146" width="6" height="9" rx="3"/><rect x="216" y="146" width="6" height="9" rx="3" opacity=".7"/>
+      <path d="M192 210 v-26 a8 8 0 0 1 16 0 v26 z" opacity=".85"/></g>
+    <g fill="#f4e6bf"><circle cx="40" cy="30" r="1"/><circle cx="90" cy="18" r="1.3"/><circle cx="150" cy="22" r=".9"/><circle cx="262" cy="16" r="1.1"/><circle cx="372" cy="100" r="1"/><circle cx="24" cy="96" r="1.2"/></g></svg>`;
 
 function authShell(inner, sub) {
   $('#auth').innerHTML = `<div class="auth"><div class="auth-art"><h1>마니또 쪽지함</h1>
