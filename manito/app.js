@@ -180,12 +180,14 @@ function openInstallSheet() {
 }
 
 /* ===== 로그인 전 화면 ===== */
-const ENV_SVG = `<svg class="env" viewBox="0 0 320 220" aria-hidden="true">
-  <rect x="10" y="30" width="300" height="180" rx="14" fill="#b8322a"/>
-  <path d="M10 52 L160 140 L310 52 V196 Q310 210 296 210 H24 Q10 210 10 196 Z" fill="#e2483d"/>
-  <polygon points="14,32 306,32 160,140" fill="#f36b5f"/>
-  <circle cx="160" cy="136" r="26" fill="#ffc93c"/><circle cx="160" cy="136" r="19" fill="none" stroke="#e0a514" stroke-width="2"/>
-  <path d="M160 123l3.8 7.7 8.5 1.2-6.1 6 1.4 8.4-7.6-4-7.6 4 1.4-8.4-6.1-6 8.5-1.2z" fill="#e2483d"/></svg>`;
+const ENV_SVG = `<svg class="env" viewBox="0 0 220 150" aria-hidden="true" style="stroke:#c9a86a;stroke-width:1.3">
+  <rect x="6" y="20" width="208" height="124" rx="8" fill="rgba(255,255,255,.03)"/>
+  <path d="M6 30 L110 98 L214 30" fill="none"/>
+  <path d="M6 140 L84 82 M214 140 L136 82" fill="none" opacity=".55"/>
+  <circle cx="110" cy="96" r="17" fill="#8e2034" stroke="#c9a86a"/>
+  <path d="M110 86.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="#f0d39b" stroke="none"/>
+  <path d="M30 8l1.2 2.6 2.8.4-2 2 .5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-2 2.8-.4z" fill="#c9a86a" stroke="none" opacity=".7"/>
+  <path d="M192 4l.9 1.9 2 .3-1.5 1.4.4 2-1.8-.9-1.8.9.4-2-1.5-1.4 2-.3z" fill="#c9a86a" stroke="none" opacity=".5"/></svg>`;
 
 function authShell(inner, sub) {
   $('#auth').innerHTML = `<div class="auth"><div class="auth-art"><h1>마니또 쪽지함</h1>
@@ -481,7 +483,7 @@ function renderWaiting() {
   $('#main').innerHTML = `
     <section class="card slip">
       <p class="label">시작을 기다리는 중</p>
-      <div class="seal">비밀</div>
+      <div class="seal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></div>
       <p class="name" style="font-size:clamp(30px,9vw,40px)">${left ? '아직 ' + left + '명이 안 왔어요' : '모두 들어왔어요'}</p>
       <p class="wish">방장${st.game.host ? '(' + esc(st.game.host) + ')' : ''}이 모두 들어온 걸 확인하고 시작하면, 내가 몰래 챙길 사람이 나와요. 짝은 이미 비밀리에 정해져 있어요.</p>
       <div class="row"><button class="btn" type="button" id="waitGroup">익명 단체방에서 기다리기</button></div>
@@ -538,7 +540,7 @@ function renderHome() {
   $('#main').innerHTML = `
     <section class="card slip">
       <p class="label">내가 몰래 챙기는 사람</p>
-      <div class="seal">비밀</div>
+      <div class="seal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></div>
       <p class="name ${S.peek ? '' : 'hide'}" id="tname">${esc(me.target)}</p>
       <button class="peek" id="peek" type="button">${S.peek ? '이름 가리기' : '눌러서 이름 보기'}</button>
       ${targetLine}
@@ -645,7 +647,7 @@ async function loadChat(first) {
   } catch (e) { if (first) toast(errText(e)); }
 }
 const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-const COLORS = ['#4b6a9b', '#2e6a4f', '#8a4fa0', '#c06a2b', '#2f7f8f', '#a0485e', '#5f6b2d', '#3c5ab0'];
+const COLORS = ['#56708f', '#3d5a4b', '#6b5a86', '#9a6b3f', '#3f6f78', '#8e4a5a', '#5d6438', '#3c4f80'];
 const colorOf = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 function paintChat(stick) {
   const k = S.chat, list = S.msgs[k] || [];
@@ -667,7 +669,7 @@ function paintChat(stick) {
     } else {
       const label = m.who;
       const mini = k === 'group' ? esc((m.tag || label).slice(0, 2)) : k === 'in' ? '?' : esc(label.slice(0, 1));
-      const bg = k === 'group' ? colorOf(m.tag || label) : k === 'in' ? '#2f3a64' : '#e2483d';
+      const bg = k === 'group' ? colorOf(m.tag || label) : k === 'in' ? '#8e2034' : '#142039';
       html += `<div class="msg ${same ? '' : 'first'}"><span class="mini ${same ? 'blank' : ''}" style="background:${bg}">${mini}</span><div class="col">${same ? '' : `<div class="who">${esc(label)}</div>`}<div class="bub">${esc(m.body)}</div></div>${showTime ? `<span class="time">${esc(tFmt(m.at))}</span>` : ''}</div>`;
     }
     prev = m;
